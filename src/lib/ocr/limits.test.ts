@@ -1,10 +1,16 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
 import {
   AsyncSemaphore,
   InMemoryRateLimiter,
   OcrSemaphoreError,
   checkOcrRateLimit,
+  getOcrQueueTimeoutMs,
+  ocrGlobalSemaphore,
   ocrRateLimiter,
+  withOcrSemaphore,
 } from "./limits";
 
 describe("ocr limits", () => {
@@ -127,6 +133,39 @@ describe("ocr limits", () => {
       expect(sem.getStats()).toEqual({ active: 1, queued: 0, maxConcurrent: 1 });
       releaseFirst();
       expect(sem.getStats()).toEqual({ active: 0, queued: 0, maxConcurrent: 1 });
+    });
+
+    it("usa timeout longo vindo do env OCR_API_TIMEOUT_MS no semáforo global", async () => {
+      const prevTimeout = process.env.OCR_API_TIMEOUT_MS;
+      try {
+        process.env.OCR_API_TIMEOUT_MS = "180000";
+        expect(getOcrQueueTimeoutMs()).toBe(180_000);
+
+        vi.useFakeTimers();
+        process.env.OCR_API_TIMEOUT_MS = "1000";
+        expect(getOcrQueueTimeoutMs()).toBe(1000);
+
+        const r1 = await ocrGlobalSemaphore.acquire();
+        const r2 = await ocrGlobalSemaphore.acquire();
+
+        const queued = withOcrSemaphore(async () => "ok");
+        const rejection = expect(queued).rejects.toMatchObject({
+          code: "QUEUE_TIMEOUT",
+        });
+
+        await vi.advanceTimersByTimeAsync(1001);
+        await rejection;
+
+        r1();
+        r2();
+      } finally {
+        vi.useRealTimers();
+        if (prevTimeout === undefined) {
+          delete process.env.OCR_API_TIMEOUT_MS;
+        } else {
+          process.env.OCR_API_TIMEOUT_MS = prevTimeout;
+        }
+      }
     });
   });
 });

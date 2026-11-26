@@ -443,43 +443,73 @@ export function parsePtBrDateToIso(raw: string): string | null {
   return isoToUtcEpochMs(candidate) !== null ? candidate : null;
 }
 
+export interface DigitableLineCandidate {
+  parsed: ParsedDigitableLine;
+  confidence?: number;
+  rawText: string;
+  lineIndex: number;
+  pageIndex: number;
+  box?: number[];
+}
+
+function mergeLineBoxes(a?: number[], b?: number[]): number[] | undefined {
+  if (a && a.length === 4 && b && b.length === 4) {
+    return [
+      Math.min(a[0]!, b[0]!),
+      Math.min(a[1]!, b[1]!),
+      Math.max(a[2]!, b[2]!),
+      Math.max(a[3]!, b[3]!),
+    ];
+  }
+  return a ?? b;
+}
+
 /**
  * Procura candidatos a linha digitável (47/48 dígitos) ou código de barras (44 dígitos)
  * no texto ou nas linhas OCR, tolerando espaços, pontos, hífens e trocas O/0 e l/1.
  */
 export function findDigitableLineCandidates(
-  lines: Array<{ text: string; conf?: number }>,
+  lines: OcrLineInput[],
   referenceDate: Date = new Date(),
-): Array<{
-  parsed: ParsedDigitableLine;
-  confidence?: number;
-  rawText: string;
-}> {
-  const candidates: Array<{ rawText: string; confidence?: number }> = [];
+): DigitableLineCandidate[] {
+  const candidates: Array<{
+    rawText: string;
+    confidence?: number;
+    lineIndex: number;
+    pageIndex: number;
+    box?: number[];
+  }> = [];
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    candidates.push({ rawText: line.text, confidence: line.conf });
+    candidates.push({
+      rawText: line.text,
+      confidence: line.conf,
+      lineIndex: i,
+      pageIndex: line.page ?? 0,
+      box: line.box,
+    });
 
-    // Caso a linha digitável esteja quebrada em duas linhas consecutivas no OCR
+    // Caso a linha digitável esteja quebrada em duas linhas consecutivas na mesma página
     if (i + 1 < lines.length) {
       const next = lines[i + 1]!;
-      const minConf =
-        line.conf !== undefined && next.conf !== undefined
-          ? Math.min(line.conf, next.conf)
-          : line.conf ?? next.conf;
-      candidates.push({
-        rawText: `${line.text} ${next.text}`,
-        confidence: minConf,
-      });
+      if ((line.page ?? 0) === (next.page ?? 0)) {
+        const minConf =
+          line.conf !== undefined && next.conf !== undefined
+            ? Math.min(line.conf, next.conf)
+            : line.conf ?? next.conf;
+        candidates.push({
+          rawText: `${line.text} ${next.text}`,
+          confidence: minConf,
+          lineIndex: i,
+          pageIndex: line.page ?? 0,
+          box: mergeLineBoxes(line.box, next.box),
+        });
+      }
     }
   }
 
-  const results: Array<{
-    parsed: ParsedDigitableLine;
-    confidence?: number;
-    rawText: string;
-  }> = [];
+  const results: DigitableLineCandidate[] = [];
   const seen = new Set<string>();
 
   const tokenRegex = /(?<![A-Za-zÀ-ÿ])[0-9OolI|]+(?:[\s.\-]+[0-9OolI|]+)*(?![A-Za-zÀ-ÿ])/g;
@@ -506,11 +536,14 @@ export function findDigitableLineCandidates(
         parsed,
         confidence: candidate.confidence,
         rawText: match,
+        lineIndex: candidate.lineIndex,
+        pageIndex: candidate.pageIndex,
+        box: candidate.box,
       });
     }
   }
 
-  // Prioriza linhas com DV válido
+  // Prioriza linhas com DV válido mantendo ordem de aparição no empate
   results.sort((a, b) => Number(b.parsed.valid) - Number(a.parsed.valid));
   return results;
 }
@@ -518,11 +551,21 @@ export function findDigitableLineCandidates(
 export interface OcrLineInput {
   text: string;
   conf?: number;
+  box?: number[];
+  page?: number;
+}
+
+export interface OcrPageInput {
+  page: number;
+  source: "ocr" | "text" | "error";
+  text?: string;
+  lines?: Array<{ box?: number[]; text: string; conf?: number }>;
 }
 
 export interface OcrParseInput {
   text?: string;
   lines?: OcrLineInput[];
+  pages?: OcrPageInput[];
   hasPartialFailure?: boolean;
 }
 
@@ -533,13 +576,62 @@ export function normalizeOcrLines(input: OcrParseInput): OcrLineInput[] {
   if (input.lines && input.lines.length > 0) {
     return input.lines;
   }
+  if (input.pages && input.pages.length > 0) {
+    const pageGroups = normalizeOcrPages(input);
+    return pageGroups.flatMap((group) => group.lines);
+  }
   if (!input.text) {
     return [];
   }
   return input.text
     .split(/\r?\n/)
-    .map((text) => ({ text: text.trim() }))
+    .map((text) => ({ text: text.trim(), page: 0 }))
     .filter((line) => line.text.length > 0);
+}
+
+/**
+ * Agrupa as linhas OCR por número de página (ignorando páginas com source="error").
+ */
+export function normalizeOcrPages(
+  input: OcrParseInput,
+): Array<{ pageIndex: number; lines: OcrLineInput[] }> {
+  if (input.pages && input.pages.length > 0) {
+    return input.pages
+      .filter((page) => page.source !== "error")
+      .slice()
+      .sort((a, b) => a.page - b.page)
+      .map((page) => {
+        const lines: OcrLineInput[] =
+          page.lines && page.lines.length > 0
+            ? page.lines.map((line) => ({
+                text: line.text,
+                conf: line.conf,
+                box: line.box,
+                page: page.page,
+              }))
+            : (page.text ?? "")
+                .split(/\r?\n/)
+                .map((text) => ({ text: text.trim(), page: page.page }))
+                .filter((line) => line.text.length > 0);
+        return { pageIndex: page.page, lines };
+      });
+  }
+
+  if (input.lines && input.lines.length > 0) {
+    const byPage = new Map<number, OcrLineInput[]>();
+    for (const line of input.lines) {
+      const pageIndex = line.page ?? 0;
+      const bucket = byPage.get(pageIndex) ?? [];
+      bucket.push({ ...line, page: pageIndex });
+      byPage.set(pageIndex, bucket);
+    }
+    return [...byPage.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([pageIndex, lines]) => ({ pageIndex, lines }));
+  }
+
+  const fallbackLines = normalizeOcrLines({ text: input.text });
+  return fallbackLines.length > 0 ? [{ pageIndex: 0, lines: fallbackLines }] : [];
 }
 
 /**

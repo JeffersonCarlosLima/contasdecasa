@@ -19,7 +19,7 @@ Acompanhamento do status real de implementação do **Contas da Casa**, cobrindo
 | **08** | Docker, deploy e acabamento | [`08-docker-qualidade.md`](08-docker-qualidade.md) | **Concluído** (Dockerfile multi-stage, `compose.yaml`, telas 404/erro/loading, `/api/health`, alvos móveis ≥ 40px, safe-area) |
 | **09** | Seed de desenvolvimento | [`09-seed.md`](09-seed.md) | **Concluído** (`pnpm db:seed` com Família Lima, donos, administradores e dependentes) |
 | **10** | Importador de extratos | [`../interfaces/09-telas-sem-prototipo.md`](../interfaces/09-telas-sem-prototipo.md) | **Concluído** (Upload, mapeamento, revisão desktop/mobile, deduplicação de despesas e receitas, histórico e desfazimento) |
-| **11** | Escanear boletos e comprovantes (OCR) | [`10-ocr.md`](10-ocr.md) | **Em andamento** (Branch `feat/escanear-ocr`; infra/env e proposta de tela em `09-telas-sem-prototipo.md` em andamento; UI aguarda aprovação do Jefferson) |
+| **11** | Escanear boletos e comprovantes (OCR) | [`10-ocr.md`](10-ocr.md) | **Em andamento** (Branch `feat/escanear-ocr`; layout aprovado, back-end base commitado em `5deb67b`, ampliando para múltiplos boletos + telas `/escanear`) |
 
 ---
 

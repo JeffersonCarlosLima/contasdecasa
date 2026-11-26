@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -8,6 +10,12 @@ vi.mock("@/lib/session", () => ({
 
 vi.mock("@/lib/env", () => ({
   isOcrEnabled: vi.fn(() => true),
+  getOcrEnv: vi.fn(() => ({
+    url: "https://ocr.rootflow.pro",
+    token: "tok",
+    timeoutMs: 180_000,
+    maxPages: 20,
+  })),
 }));
 
 vi.mock("@/lib/ocr/client", () => ({
@@ -23,22 +31,28 @@ vi.mock("@/lib/period", () => ({
   toMonthDate: vi.fn((m: string) => `${m.slice(0, 7)}-01`),
 }));
 
-vi.mock("@/app/(app)/despesas/actions", () => ({
-  saveExpense: vi.fn(),
-  markPaid: vi.fn(),
-  deleteExpense: vi.fn().mockResolvedValue({ ok: true }),
-}));
+vi.mock("@/app/(app)/despesas/actions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/(app)/despesas/actions")>();
+  return {
+    ...actual,
+    markPaid: vi.fn(),
+  };
+});
 
 vi.mock("@/db", () => ({
   db: {
     select: vi.fn(),
+    insert: vi.fn(),
     update: vi.fn(),
+    transaction: vi.fn(),
   },
 }));
 
 import { db } from "@/db";
-import { deleteExpense, markPaid, saveExpense } from "@/app/(app)/despesas/actions";
+import { markPaid } from "@/app/(app)/despesas/actions";
 import { isOcrEnabled } from "@/lib/env";
+import { fingerprint } from "@/lib/import/fingerprint";
+import { normalizeDescription } from "@/lib/import/normalize";
 import { scanDocument } from "@/lib/ocr/client";
 import { ocrRateLimiter } from "@/lib/ocr/limits";
 import { findMatchingExpenses } from "@/lib/ocr/match";
@@ -48,6 +62,7 @@ import { requireMember } from "@/lib/session";
 import {
   confirmReceiptMatchAction,
   confirmScannedExpenseAction,
+  confirmScannedExpensesAction,
   scanDocumentAction,
 } from "./actions";
 
@@ -63,13 +78,26 @@ const HEIC_BYTES = new Uint8Array([
   0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63,
 ]);
 
-function makeFormData(bytes: Uint8Array, kind = "boleto", name = "doc.bin", mime = "application/octet-stream") {
+function makeFormData(
+  bytes: Uint8Array,
+  kind = "boleto",
+  name = "doc.bin",
+  mime = "application/octet-stream"
+) {
   const fd = new FormData();
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   fd.set("kind", kind);
   fd.set("file", new File([copy.buffer], name, { type: mime }));
   return fd;
+}
+
+function mockSelectWhere(rows: unknown[]) {
+  vi.mocked(db.select).mockReturnValueOnce({
+    from: vi.fn().mockReturnValue({
+      where: vi.fn().mockResolvedValue(rows),
+    }),
+  } as unknown as ReturnType<typeof db.select>);
 }
 
 function mockSelectWhereLimit(rows: unknown[]) {
@@ -97,6 +125,7 @@ describe("escanear actions", () => {
   const otherMemberUuid = "a0000000-0000-4000-8000-000000000002";
   const categoryUuid = "b0000000-0000-4000-8000-000000000001";
   const expenseUuid = "c0000000-0000-4000-8000-000000000001";
+  const expenseUuid2 = "c0000000-0000-4000-8000-000000000002";
 
   const mockSessionMember = {
     user: { id: "usr_1" },
@@ -108,7 +137,9 @@ describe("escanear actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(db.select).mockReset();
+    vi.mocked(db.insert).mockReset();
     vi.mocked(db.update).mockReset();
+    vi.mocked(db.transaction).mockReset();
     ocrRateLimiter.reset();
     vi.mocked(isOcrEnabled).mockReturnValue(true);
     vi.mocked(requireMember).mockResolvedValue(
@@ -173,8 +204,8 @@ describe("escanear actions", () => {
           hasPartialFailure: false,
           durationMs: 100,
         });
-        mockSelectWhereLimit([]); // duplicate check
-        mockSelectImportRules([]); // import rules
+        mockSelectWhere([]);
+        mockSelectImportRules([]);
 
         const res = await scanDocumentAction(makeFormData(bytes, "comprovante"));
         expect(res.ok).toBe(true);
@@ -223,7 +254,6 @@ describe("escanear actions", () => {
         expect(blocked.code).toBe("RATE_LIMITED");
       }
 
-      // Outro usuário continua podendo escanear
       vi.mocked(requireMember).mockResolvedValueOnce({
         user: { id: "usr_2" },
         member: { id: otherMemberUuid, role: "membro" as const },
@@ -244,19 +274,58 @@ describe("escanear actions", () => {
       expect(otherRes.ok).toBe(true);
     });
 
-    it("retorna aviso de duplicidade por fingerprint e sugestão de categoria sem falhar", async () => {
+    it("devolve { kind: 'boletos', items } com duplicateWarning por item e sugestão por importRules", async () => {
       vi.mocked(scanDocument).mockResolvedValueOnce({
         kind: "boleto",
-        pages: [],
+        pages: [
+          {
+            page: 0,
+            source: "ocr",
+            rotation: 0,
+            text: "Beneficiário: Energisa Tocantins\nVencimento: 20/11/2026\nValor do Documento: R$ 210,50",
+            markdown: "",
+            lines: [
+              { box: [0, 0, 100, 20], text: "Beneficiário: Energisa Tocantins", conf: 0.98 },
+              { box: [0, 25, 100, 45], text: "Vencimento: 20/11/2026", conf: 0.98 },
+              { box: [0, 50, 100, 70], text: "Valor do Documento: R$ 210,50", conf: 0.98 },
+            ],
+            blocks: [],
+          },
+          {
+            page: 1,
+            source: "ocr",
+            rotation: 0,
+            text: "Beneficiário: BRK Ambiental\nVencimento: 25/11/2026\nValor do Documento: R$ 89,90",
+            markdown: "",
+            lines: [
+              { box: [0, 0, 100, 20], text: "Beneficiário: BRK Ambiental", conf: 0.97 },
+              { box: [0, 25, 100, 45], text: "Vencimento: 25/11/2026", conf: 0.97 },
+              { box: [0, 50, 100, 70], text: "Valor do Documento: R$ 89,90", conf: 0.97 },
+            ],
+            blocks: [],
+          },
+        ],
         text: "Beneficiário: Energisa Tocantins\nVencimento: 20/11/2026\nValor do Documento: R$ 210,50",
         lines: [
-          { page: 0, box: [0, 0, 10, 10], text: "Beneficiário: Energisa Tocantins", conf: 0.98 },
-          { page: 0, box: [0, 10, 10, 20], text: "Vencimento: 20/11/2026", conf: 0.98 },
-          { page: 0, box: [0, 20, 10, 30], text: "Valor do Documento: R$ 210,50", conf: 0.98 },
+          { page: 0, box: [0, 0, 100, 20], text: "Beneficiário: Energisa Tocantins", conf: 0.98 },
+          { page: 0, box: [0, 25, 100, 45], text: "Vencimento: 20/11/2026", conf: 0.98 },
+          { page: 0, box: [0, 50, 100, 70], text: "Valor do Documento: R$ 210,50", conf: 0.98 },
+          { page: 1, box: [0, 0, 100, 20], text: "Beneficiário: BRK Ambiental", conf: 0.97 },
+          { page: 1, box: [0, 25, 100, 45], text: "Vencimento: 25/11/2026", conf: 0.97 },
+          { page: 1, box: [0, 50, 100, 70], text: "Valor do Documento: R$ 89,90", conf: 0.97 },
         ],
         failedPages: [],
         hasPartialFailure: false,
         durationMs: 90,
+      });
+
+      const energisaFp = fingerprint({
+        familyId: "fam_A",
+        paymentMethodId: null,
+        date: "2026-11-20",
+        amountCents: 21050,
+        descriptionNormalized: normalizeDescription("Energisa Tocantins"),
+        externalId: null,
       });
 
       const dupRow = {
@@ -265,8 +334,9 @@ describe("escanear actions", () => {
         amountCents: 21050,
         dueDate: "2026-11-20",
         referenceMonth: "2026-11-01",
+        fingerprint: energisaFp,
       };
-      mockSelectWhereLimit([dupRow]);
+      mockSelectWhere([dupRow]);
       mockSelectImportRules([
         {
           matchType: "contem",
@@ -281,10 +351,81 @@ describe("escanear actions", () => {
       const res = await scanDocumentAction(makeFormData(PDF_BYTES, "boleto"));
       expect(res.ok).toBe(true);
       if (res.ok) {
-        expect(res.scan.kind).toBe("boleto");
-        expect(res.suggestion.categoryId).toBe(categoryUuid);
-        expect(res.suggestion.ownerMemberId).toBe(memberUuid);
-        expect(res.duplicateExpense).toEqual(dupRow);
+        expect(res.scan.kind).toBe("boletos");
+        if (res.scan.kind === "boletos") {
+          expect(res.scan.items.length).toBeGreaterThanOrEqual(1);
+          const firstItem = res.scan.items[0]!;
+          expect(res.itemMetaById[firstItem.id]?.duplicateExpense?.id).toBe(expenseUuid);
+          expect(res.itemMetaById[firstItem.id]?.duplicateWarning).toContain("Energisa Tocantins");
+          expect(res.itemMetaById[firstItem.id]?.suggestion.categoryId).toBe(categoryUuid);
+          expect(res.itemMetaById[firstItem.id]?.suggestion.ownerMemberId).toBe(memberUuid);
+        }
+      }
+    });
+
+    it("processa fixture real varios-boletos.json (3 boletos em 2 páginas, 1 repetido, 1 arrecadação) com duplicateWarning por item", async () => {
+      const raw = JSON.parse(
+        readFileSync(resolve(process.cwd(), "tests/fixtures/ocr/varios-boletos.json"), "utf8")
+      ) as {
+        pages: Array<{
+          page: number;
+          source: "ocr" | "text" | "error";
+          rotation: number;
+          note?: string;
+          text: string;
+          markdown: string;
+          lines: Array<{ box: number[]; text: string; conf: number }>;
+          blocks: unknown[];
+        }>;
+      };
+
+      vi.mocked(scanDocument).mockResolvedValueOnce({
+        kind: "boleto",
+        pages: raw.pages,
+        text: raw.pages.map((p) => p.text).join("\n\n"),
+        lines: raw.pages.flatMap((p) => p.lines.map((l) => ({ ...l, page: p.page }))),
+        failedPages: [],
+        hasPartialFailure: false,
+        durationMs: 610,
+      });
+
+      const aguaFp = fingerprint({
+        familyId: "fam_A",
+        paymentMethodId: null,
+        date: "2026-12-15",
+        amountCents: 13260,
+        descriptionNormalized: normalizeDescription("COMPANHIA DE AGUA ESTADUAL S/A"),
+        externalId: "826900000017326000882026612150000091876543210002",
+      });
+
+      mockSelectWhere([
+        {
+          id: expenseUuid2,
+          description: "Água Estadual",
+          amountCents: 13260,
+          dueDate: "2026-12-15",
+          referenceMonth: "2026-12-01",
+          fingerprint: aguaFp,
+        },
+      ]);
+      mockSelectImportRules([]);
+
+      const res = await scanDocumentAction(makeFormData(PDF_BYTES, "boleto"));
+      expect(res.ok).toBe(true);
+      if (res.ok && res.scan.kind === "boletos") {
+        expect(res.scan.items).toHaveLength(3);
+        expect(res.scan.items.map((i) => i.boletoType)).toEqual([
+          "bancario",
+          "arrecadacao",
+          "bancario",
+        ]);
+        expect(res.scan.items.map((i) => i.pageIndex)).toEqual([0, 0, 1]);
+        expect(res.boletosMeta).toHaveLength(3);
+        // Só o boleto da água (índice 1) tem aviso de duplicidade
+        expect(res.boletosMeta[0]?.duplicateWarning).toBeNull();
+        expect(res.boletosMeta[1]?.duplicateExpense?.id).toBe(expenseUuid2);
+        expect(res.boletosMeta[1]?.duplicateWarning).toContain("Água Estadual");
+        expect(res.boletosMeta[2]?.duplicateWarning).toBeNull();
       }
     });
 
@@ -320,12 +461,13 @@ describe("escanear actions", () => {
           reason: "Mesmo valor · descrição parecida · vencimento a 3 dia(s)",
         },
       ]);
-      mockSelectWhereLimit([]);
+      mockSelectWhere([]);
       mockSelectImportRules([]);
 
       const res = await scanDocumentAction(makeFormData(PNG_BYTES, "comprovante"));
       expect(res.ok).toBe(true);
       if (res.ok) {
+        expect(res.scan.kind).toBe("comprovante");
         expect(res.matches).toHaveLength(1);
         expect(findMatchingExpenses).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -361,9 +503,7 @@ describe("escanear actions", () => {
       });
       vi.mocked(db.select).mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockRejectedValue(new Error("pg error")),
-          }),
+          where: vi.fn().mockRejectedValue(new Error("pg error")),
         }),
       } as unknown as ReturnType<typeof db.select>);
       mockSelectImportRules([]);
@@ -377,45 +517,256 @@ describe("escanear actions", () => {
     });
   });
 
-  describe("confirmScannedExpenseAction", () => {
-    it("rejeita valor <= 0 com mensagem amigável", async () => {
-      const res = await confirmScannedExpenseAction({
-        month: "2026-11",
-        description: "Conta de Luz",
-        amountCents: 0,
-        categoryId: categoryUuid,
-        ownerMemberId: memberUuid,
-        dueDate: "2026-11-20",
+  describe("confirmScannedExpensesAction (lote transacional)", () => {
+    it("salva N itens válidos numa única transação e devolve count e month para redirect", async () => {
+      const insertValues = vi.fn().mockReturnValue({
+        returning: vi
+          .fn()
+          .mockResolvedValueOnce([{ id: expenseUuid }])
+          .mockResolvedValueOnce([{ id: expenseUuid2 }]),
       });
 
+      vi.mocked(db.transaction).mockImplementationOnce(async (cb) => {
+        const tx = {
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+          insert: vi.fn().mockReturnValue({
+            values: insertValues,
+          }),
+        };
+        return cb(tx as never);
+      });
+
+      const res = await confirmScannedExpensesAction([
+        {
+          month: "2026-11",
+          description: "Energisa",
+          amountCents: 21050,
+          categoryId: categoryUuid,
+          ownerMemberId: memberUuid,
+          dueDate: "2026-11-20",
+          digitableLine: "00190500954014481606906809350314337370000021050",
+        },
+        {
+          month: "2026-11",
+          description: "BRK Ambiental",
+          amountCents: 8990,
+          categoryId: categoryUuid,
+          ownerMemberId: memberUuid,
+          dueDate: "2026-11-25",
+          digitableLine: "826700000002899000100000123456789012345678901234",
+        },
+      ]);
+
       expect(res).toEqual({
+        ok: true,
+        count: 2,
+        ids: [expenseUuid, expenseUuid2],
+        month: "2026-11",
+        duplicateWarnings: [],
+      });
+      expect(db.transaction).toHaveBeenCalledTimes(1);
+      expect(insertValues).toHaveBeenCalledTimes(2);
+    });
+
+    it("derruba tudo se 1 item for inválido ou de outro dono (tudo ou nada)", async () => {
+      const resInvalid = await confirmScannedExpensesAction([
+        {
+          month: "2026-11",
+          description: "Energisa",
+          amountCents: 21050,
+          categoryId: categoryUuid,
+          ownerMemberId: memberUuid,
+          dueDate: "2026-11-20",
+        },
+        {
+          month: "2026-11",
+          description: "Inválida",
+          amountCents: 0,
+          categoryId: categoryUuid,
+          ownerMemberId: memberUuid,
+          dueDate: "2026-11-25",
+        },
+      ]);
+
+      expect(resInvalid).toEqual({
         ok: false,
         error: "Informe um valor maior que zero.",
       });
-      expect(saveExpense).not.toHaveBeenCalled();
-    });
+      expect(db.transaction).not.toHaveBeenCalled();
 
-    it("impede membro comum de lançar despesa em nome de outro membro", async () => {
-      const res = await confirmScannedExpenseAction({
-        month: "2026-11",
-        description: "Conta de Luz",
-        amountCents: 12000,
-        categoryId: categoryUuid,
-        ownerMemberId: otherMemberUuid,
-        dueDate: "2026-11-20",
-      });
+      const resOtherOwner = await confirmScannedExpensesAction([
+        {
+          month: "2026-11",
+          description: "Energisa",
+          amountCents: 21050,
+          categoryId: categoryUuid,
+          ownerMemberId: memberUuid,
+          dueDate: "2026-11-20",
+        },
+        {
+          month: "2026-11",
+          description: "Outro dono",
+          amountCents: 5000,
+          categoryId: categoryUuid,
+          ownerMemberId: otherMemberUuid,
+          dueDate: "2026-11-22",
+        },
+      ]);
 
-      expect(res).toEqual({
+      expect(resOtherOwner).toEqual({
         ok: false,
         error: "Você só pode lançar ou alterar despesas próprias ou da Família.",
       });
-      expect(saveExpense).not.toHaveBeenCalled();
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it("rejeita lote inteiro se algum item cair em mês fechado", async () => {
+      vi.mocked(assertMonthOpen)
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error("O mês 2026-10 está fechado para edição."));
+
+      const res = await confirmScannedExpensesAction([
+        {
+          month: "2026-11",
+          description: "Atual",
+          amountCents: 10000,
+          categoryId: categoryUuid,
+          ownerMemberId: memberUuid,
+          dueDate: "2026-11-15",
+        },
+        {
+          month: "2026-10",
+          description: "Fechado",
+          amountCents: 8000,
+          categoryId: categoryUuid,
+          ownerMemberId: memberUuid,
+          dueDate: "2026-10-15",
+        },
+      ]);
+
+      expect(res).toEqual({
+        ok: false,
+        error: "O mês 2026-10 está fechado para edição.",
+      });
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it("detecta duplicidade por fingerprint dentro da família sem falhar e mantém isolamento", async () => {
+      const existingFp = fingerprint({
+        familyId: "fam_A",
+        paymentMethodId: null,
+        date: "2026-11-20",
+        amountCents: 20000,
+        descriptionNormalized: normalizeDescription("Energisa"),
+        externalId: "00190500954014481606906809350314337370000020000",
+      });
+
+      const insertValues = vi.fn().mockReturnValue({
+        returning: vi.fn().mockResolvedValueOnce([{ id: expenseUuid }]),
+      });
+
+      vi.mocked(db.transaction).mockImplementationOnce(async (cb) => {
+        const tx = {
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue([
+                { id: "d0000000-0000-4000-8000-000000000099", fingerprint: existingFp },
+              ]),
+            }),
+          }),
+          insert: vi.fn().mockReturnValue({
+            values: insertValues,
+          }),
+        };
+        return cb(tx as never);
+      });
+
+      const res = await confirmScannedExpensesAction([
+        {
+          month: "2026-11",
+          description: "Energisa",
+          amountCents: 20000,
+          categoryId: categoryUuid,
+          ownerMemberId: memberUuid,
+          dueDate: "2026-11-20",
+          digitableLine: "00190500954014481606906809350314337370000020000",
+        },
+      ]);
+
+      expect(res).toEqual({
+        ok: true,
+        count: 1,
+        ids: [expenseUuid],
+        month: "2026-11",
+        duplicateWarnings: [
+          {
+            index: 0,
+            existingExpenseId: "d0000000-0000-4000-8000-000000000099",
+            message: "Já existia uma despesa com os mesmos dados.",
+          },
+        ],
+      });
+      // Garante que o insert gravou fingerprint null para não colidir no índice único parcial
+      expect(insertValues).toHaveBeenCalledWith(
+        expect.objectContaining({
+          familyId: "fam_A",
+          fingerprint: null,
+        })
+      );
+    });
+  });
+
+  describe("confirmScannedExpenseAction (1 item)", () => {
+    it("cria despesa já paga com paidOn delegando para o fluxo em lote", async () => {
+      const insertValues = vi.fn().mockReturnValue({
+        returning: vi.fn().mockResolvedValueOnce([{ id: expenseUuid }]),
+      });
+
+      vi.mocked(db.transaction).mockImplementationOnce(async (cb) => {
+        const tx = {
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+          insert: vi.fn().mockReturnValue({
+            values: insertValues,
+          }),
+        };
+        return cb(tx as never);
+      });
+
+      const res = await confirmScannedExpenseAction({
+        month: "2026-11",
+        description: "Mercado Central",
+        amountCents: 9500,
+        categoryId: categoryUuid,
+        ownerMemberId: memberUuid,
+        dueDate: "2026-11-12",
+        paid: true,
+        paidOn: "2026-11-12",
+        transactionId: "E123456",
+      });
+
+      expect(res).toEqual({ ok: true, id: expenseUuid });
+      expect(insertValues).toHaveBeenCalledWith(
+        expect.objectContaining({
+          familyId: "fam_A",
+          status: "pago",
+          paidAt: new Date("2026-11-12T12:00:00Z"),
+          paidByMemberId: memberUuid,
+        })
+      );
     });
 
     it("impede criar despesa já paga quando paidOn pertence a mês fechado", async () => {
-      vi.mocked(assertMonthOpen).mockRejectedValueOnce(
-        new Error("O mês 2026-10 está fechado para edição.")
-      );
+      vi.mocked(assertMonthOpen)
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error("O mês 2026-10 está fechado para edição."));
 
       const res = await confirmScannedExpenseAction({
         month: "2026-11",
@@ -432,150 +783,7 @@ describe("escanear actions", () => {
         ok: false,
         error: "O mês 2026-10 está fechado para edição.",
       });
-      expect(saveExpense).not.toHaveBeenCalled();
-    });
-
-    it("reutiliza saveExpense e markPaid quando há paidOn e grava fingerprint", async () => {
-      mockSelectWhereLimit([]); // sem duplicata prévia
-      vi.mocked(saveExpense).mockResolvedValueOnce({ ok: true, id: expenseUuid });
-      vi.mocked(markPaid).mockResolvedValueOnce({ ok: true });
-      vi.mocked(db.update).mockReturnValueOnce({
-        set: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue([]),
-        }),
-      } as unknown as ReturnType<typeof db.update>);
-
-      const res = await confirmScannedExpenseAction({
-        month: "2026-11",
-        description: "Mercado Central",
-        amountCents: 9500,
-        categoryId: categoryUuid,
-        ownerMemberId: memberUuid,
-        dueDate: "2026-11-12",
-        paid: true,
-        paidOn: "2026-11-12",
-        transactionId: "E123456",
-      });
-
-      expect(res).toEqual({ ok: true, id: expenseUuid });
-      expect(saveExpense).toHaveBeenCalledWith(
-        expect.objectContaining({
-          paid: false,
-          amountCents: 9500,
-        })
-      );
-      expect(markPaid).toHaveBeenCalledWith({
-        id: expenseUuid,
-        paidOn: "2026-11-12",
-      });
-    });
-
-    it("avisa sobre duplicidade de fingerprint sem falhar a criação", async () => {
-      mockSelectWhereLimit([
-        {
-          id: "d0000000-0000-4000-8000-000000000099",
-          description: "Energisa",
-          amountCents: 20000,
-          dueDate: "2026-11-20",
-          referenceMonth: "2026-11-01",
-        },
-      ]);
-      vi.mocked(saveExpense).mockResolvedValueOnce({ ok: true, id: expenseUuid });
-
-      const res = await confirmScannedExpenseAction({
-        month: "2026-11",
-        description: "Energisa",
-        amountCents: 20000,
-        categoryId: categoryUuid,
-        ownerMemberId: memberUuid,
-        dueDate: "2026-11-20",
-        digitableLine: "00190500954014481606906809350314337370000020000",
-      });
-
-      expect(res).toEqual({
-        ok: true,
-        id: expenseUuid,
-        duplicateWarning: "Já existia uma despesa com os mesmos dados.",
-        duplicateExpenseId: "d0000000-0000-4000-8000-000000000099",
-      });
-      expect(db.update).not.toHaveBeenCalled();
-    });
-
-    it("lida com colisão concorrente 23505 no fingerprint avisando em vez de falhar", async () => {
-      mockSelectWhereLimit([]);
-      vi.mocked(saveExpense).mockResolvedValueOnce({ ok: true, id: expenseUuid });
-      vi.mocked(db.update).mockReturnValueOnce({
-        set: vi.fn().mockReturnValue({
-          where: vi.fn().mockRejectedValue({ code: "23505" }),
-        }),
-      } as unknown as ReturnType<typeof db.update>);
-
-      const res = await confirmScannedExpenseAction({
-        month: "2026-11",
-        description: "Energisa",
-        amountCents: 20000,
-        categoryId: categoryUuid,
-        ownerMemberId: memberUuid,
-        dueDate: "2026-11-20",
-        digitableLine: "00190500954014481606906809350314337370000020000",
-      });
-
-      expect(res).toEqual({
-        ok: true,
-        id: expenseUuid,
-        duplicateWarning: "Já existia uma despesa com os mesmos dados.",
-      });
-    });
-
-    it("faz rollback excluindo a despesa criada se markPaid falhar após saveExpense", async () => {
-      mockSelectWhereLimit([]);
-      vi.mocked(saveExpense).mockResolvedValueOnce({ ok: true, id: expenseUuid });
-      vi.mocked(markPaid).mockResolvedValueOnce({
-        ok: false,
-        error: "O mês 2026-10 está fechado para edição.",
-      });
-
-      const res = await confirmScannedExpenseAction({
-        month: "2026-11",
-        description: "Mercado Central",
-        amountCents: 9500,
-        categoryId: categoryUuid,
-        ownerMemberId: memberUuid,
-        dueDate: "2026-11-12",
-        paid: true,
-        paidOn: "2026-11-12",
-      });
-
-      expect(res).toEqual({
-        ok: false,
-        error: "O mês 2026-10 está fechado para edição.",
-      });
-      expect(deleteExpense).toHaveBeenCalledWith(expenseUuid);
-    });
-
-    it("retorna mensagem amigável se a consulta de duplicidade falhar no banco", async () => {
-      vi.mocked(db.select).mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockRejectedValue(new Error("connection refused")),
-          }),
-        }),
-      } as unknown as ReturnType<typeof db.select>);
-
-      const res = await confirmScannedExpenseAction({
-        month: "2026-11",
-        description: "Energisa",
-        amountCents: 20000,
-        categoryId: categoryUuid,
-        ownerMemberId: memberUuid,
-        dueDate: "2026-11-20",
-      });
-
-      expect(res).toEqual({
-        ok: false,
-        error: "Ocorreu um erro ao verificar duplicidade da despesa.",
-      });
-      expect(saveExpense).not.toHaveBeenCalled();
+      expect(db.transaction).not.toHaveBeenCalled();
     });
   });
 
@@ -600,6 +808,7 @@ describe("escanear actions", () => {
       });
       expect(markPaid).not.toHaveBeenCalled();
     });
+
     it("rejeita despesa inexistente ou de outra família (isolamento por family_id)", async () => {
       mockSelectWhereLimit([]);
 

@@ -9,11 +9,13 @@ describe("scanDocument (Indra OCR client)", () => {
   const originalUrl = process.env.OCR_API_URL;
   const originalToken = process.env.OCR_API_TOKEN;
   const originalTimeout = process.env.OCR_API_TIMEOUT_MS;
+  const originalMaxPages = process.env.OCR_MAX_PAGES;
 
   beforeEach(() => {
     process.env.OCR_API_URL = "https://ocr.rootflow.pro";
     process.env.OCR_API_TOKEN = "segredo-super-confidencial";
     process.env.OCR_API_TIMEOUT_MS = "2000";
+    delete process.env.OCR_MAX_PAGES;
   });
 
   afterEach(() => {
@@ -26,6 +28,9 @@ describe("scanDocument (Indra OCR client)", () => {
 
     if (originalTimeout === undefined) delete process.env.OCR_API_TIMEOUT_MS;
     else process.env.OCR_API_TIMEOUT_MS = originalTimeout;
+
+    if (originalMaxPages === undefined) delete process.env.OCR_MAX_PAGES;
+    else process.env.OCR_MAX_PAGES = originalMaxPages;
   });
 
   it("envia bytes crus com Authorization Bearer e normaliza resposta de sucesso", async () => {
@@ -59,7 +64,7 @@ describe("scanDocument (Indra OCR client)", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [calledUrl, init] = fetchMock.mock.calls[0]!;
-    expect(calledUrl).toBe("https://ocr.rootflow.pro/ocr?format=json&max_pages=3");
+    expect(calledUrl).toBe("https://ocr.rootflow.pro/ocr?format=json&max_pages=20");
     expect(init?.method).toBe("POST");
     expect(init?.headers).toEqual({
       Authorization: "Bearer segredo-super-confidencial",
@@ -77,6 +82,21 @@ describe("scanDocument (Indra OCR client)", () => {
     expect(loggedText).not.toContain("segredo-super-confidencial");
     expect(loggedText).not.toContain("CONTA DE LUZ");
     expect(loggedText).toContain("status=200");
+  });
+
+  it("usa OCR_MAX_PAGES do env quando configurado", async () => {
+    process.env.OCR_MAX_PAGES = "7";
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          pages: [{ page: 0, source: "ocr", text: "OK", lines: [{ box: [0, 0, 10, 10], text: "OK", conf: 0.9 }] }],
+        }),
+        { status: 200 },
+      ),
+    );
+
+    await scanDocument(Buffer.from([1, 2, 3]), "boleto", { fetchImpl: fetchMock });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://ocr.rootflow.pro/ocr?format=json&max_pages=7");
   });
 
   it("falha com NOT_CONFIGURED quando OCR_API_TOKEN está ausente", async () => {

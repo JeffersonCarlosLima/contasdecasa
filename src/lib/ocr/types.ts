@@ -139,6 +139,8 @@ export const boletoConfidenceSchema = z.object({
 export type BoletoConfidence = z.infer<typeof boletoConfidenceSchema>;
 
 export const boletoScanSchema = z.object({
+  id: z.string().trim().min(1),
+  pageIndex: z.number().int().nonnegative(),
   kind: z.literal("boleto"),
   boletoType: z.enum(["bancario", "arrecadacao"]).nullable(),
   amountCents: z.number().int().nonnegative().nullable(),
@@ -152,6 +154,13 @@ export const boletoScanSchema = z.object({
   hasPartialFailure: z.boolean().default(false),
 });
 export type BoletoScan = z.infer<typeof boletoScanSchema>;
+
+export const boletosScanSchema = z.object({
+  kind: z.literal("boletos"),
+  items: z.array(boletoScanSchema),
+  hasPartialFailure: z.boolean().default(false),
+});
+export type BoletosScan = z.infer<typeof boletosScanSchema>;
 
 export const comprovanteMethodSchema = z.enum(["pix", "ted", "boleto", "cartao"]);
 export type ComprovanteMethod = z.infer<typeof comprovanteMethodSchema>;
@@ -182,7 +191,7 @@ export const comprovanteScanSchema = z.object({
 export type ComprovanteScan = z.infer<typeof comprovanteScanSchema>;
 
 export const scanResultSchema = z.discriminatedUnion("kind", [
-  boletoScanSchema,
+  boletosScanSchema,
   comprovanteScanSchema,
 ]);
 export type ScanResult = z.infer<typeof scanResultSchema>;

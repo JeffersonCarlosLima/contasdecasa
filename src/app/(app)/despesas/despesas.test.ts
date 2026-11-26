@@ -11,6 +11,7 @@ import {
   formatSplitNames,
 } from "./_list/format-utils";
 import { getBatchSummaryForPage } from "./_list/batch-summary";
+import { getScanSuccessMessage } from "./_list/scan-banner-utils";
 import { getBatchSummary } from "@/lib/import-queries";
 
 describe("tela /despesas - format-utils", () => {
@@ -132,6 +133,26 @@ describe("tela /despesas - format-utils", () => {
       vi.mocked(getBatchSummary).mockRejectedValueOnce(new Error("UUID inválido"));
       const summary = await getBatchSummaryForPage("fam-1", "bad-uuid", "2026-11");
       expect(summary).toBeNull();
+    });
+  });
+
+  describe("getScanSuccessMessage", () => {
+    it("retorna as mensagens exatas para 1 boleto, N boletos e comprovantes", () => {
+      expect(getScanSuccessMessage("boleto")).toBe(
+        "Despesa lançada a partir do boleto."
+      );
+      expect(getScanSuccessMessage("boletos", 1)).toBe(
+        "Despesa lançada a partir do boleto."
+      );
+      expect(getScanSuccessMessage("boletos", 3)).toBe(
+        "3 despesas lançadas a partir dos boletos."
+      );
+      expect(getScanSuccessMessage("receipt-matched")).toBe(
+        "Despesa marcada como paga a partir do comprovante."
+      );
+      expect(getScanSuccessMessage("receipt-created")).toBe(
+        "Despesa lançada como paga a partir do comprovante."
+      );
     });
   });
 });

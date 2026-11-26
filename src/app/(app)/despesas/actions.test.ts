@@ -36,6 +36,7 @@ import {
   deleteExpense,
   markPaid,
   saveExpense,
+  saveExpensesBatch,
   unmarkPaid,
 } from "./actions";
 
@@ -529,6 +530,259 @@ describe("despesas actions", () => {
 
       const res = await unmarkPaid(validUuid);
       expect(res).toEqual({ ok: true });
+    });
+  });
+
+  describe("saveExpensesBatch", () => {
+    it("salva N despesas válidas numa única transação e calcula primaryMonth", async () => {
+      const insertValues = vi.fn().mockReturnValue({
+        returning: vi
+          .fn()
+          .mockResolvedValueOnce([{ id: "exp-1" }])
+          .mockResolvedValueOnce([{ id: "exp-2" }])
+          .mockResolvedValueOnce([{ id: "exp-3" }]),
+      });
+
+      vi.mocked(db.transaction).mockImplementationOnce(async (cb) => {
+        const tx = {
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+          insert: vi.fn().mockReturnValue({
+            values: insertValues,
+          }),
+        };
+        return cb(tx as never);
+      });
+
+      const res = await saveExpensesBatch([
+        {
+          month: "2026-11",
+          description: "Energisa",
+          amountCents: 12000,
+          categoryId: validUuid,
+          dueDate: "2026-11-15",
+          fingerprint: "fp-1",
+        },
+        {
+          month: "2026-12",
+          description: "Água",
+          amountCents: 8500,
+          categoryId: validUuid,
+          dueDate: "2026-12-10",
+          fingerprint: "fp-2",
+        },
+        {
+          month: "2026-12",
+          description: "Gás",
+          amountCents: 9900,
+          categoryId: validUuid,
+          dueDate: "2026-12-18",
+          fingerprint: "fp-3",
+        },
+      ]);
+
+      expect(res).toEqual({
+        ok: true,
+        ids: ["exp-1", "exp-2", "exp-3"],
+        primaryMonth: "2026-12",
+        duplicateWarnings: [],
+      });
+      expect(insertValues).toHaveBeenCalledTimes(3);
+    });
+
+    it("derruba todo o lote se 1 item for inválido, de outro dono ou em mês fechado", async () => {
+      const invalidRes = await saveExpensesBatch([
+        {
+          month: "2026-11",
+          description: "Válida",
+          amountCents: 10000,
+          categoryId: validUuid,
+          dueDate: "2026-11-10",
+        },
+        {
+          month: "2026-11",
+          description: "Zerada",
+          amountCents: 0,
+          categoryId: validUuid,
+          dueDate: "2026-11-10",
+        },
+      ]);
+      expect(invalidRes).toEqual({
+        ok: false,
+        error: "Informe um valor maior que zero.",
+      });
+      expect(db.transaction).not.toHaveBeenCalled();
+
+      const forbiddenRes = await saveExpensesBatch([
+        {
+          month: "2026-11",
+          description: "Minha",
+          amountCents: 10000,
+          categoryId: validUuid,
+          ownerMemberId: validUuid,
+          dueDate: "2026-11-10",
+        },
+        {
+          month: "2026-11",
+          description: "De outro membro",
+          amountCents: 5000,
+          categoryId: validUuid,
+          ownerMemberId: validOtherMemberUuid,
+          dueDate: "2026-11-12",
+        },
+      ]);
+      expect(forbiddenRes).toEqual({
+        ok: false,
+        error: "Você só pode lançar ou alterar despesas próprias ou da Família.",
+      });
+      expect(db.transaction).not.toHaveBeenCalled();
+
+      vi.mocked(assertMonthOpen)
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error("O mês 2026-10 está fechado para edição."));
+
+      const closedRes = await saveExpensesBatch([
+        {
+          month: "2026-11",
+          description: "Novembro",
+          amountCents: 10000,
+          categoryId: validUuid,
+          dueDate: "2026-11-10",
+        },
+        {
+          month: "2026-10",
+          description: "Outubro fechado",
+          amountCents: 5000,
+          categoryId: validUuid,
+          dueDate: "2026-10-12",
+        },
+      ]);
+      expect(closedRes).toEqual({
+        ok: false,
+        error: "O mês 2026-10 está fechado para edição.",
+      });
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it("propaga erro amigável quando um item falha dentro da transação (tudo ou nada)", async () => {
+      vi.mocked(db.transaction).mockImplementationOnce(async (cb) => {
+        const tx = {
+          insert: vi
+            .fn()
+            .mockReturnValueOnce({
+              values: vi.fn().mockReturnValue({
+                returning: vi.fn().mockResolvedValue([{ id: "exp-1" }]),
+              }),
+            })
+            .mockReturnValueOnce({
+              values: vi.fn().mockReturnValue({
+                returning: vi.fn().mockRejectedValue(new Error("db constraint failure")),
+              }),
+            }),
+        };
+        return cb(tx as never);
+      });
+
+      const res = await saveExpensesBatch([
+        {
+          month: "2026-11",
+          description: "Item 1",
+          amountCents: 10000,
+          categoryId: validUuid,
+          dueDate: "2026-11-10",
+        },
+        {
+          month: "2026-11",
+          description: "Item 2",
+          amountCents: 20000,
+          categoryId: validUuid,
+          dueDate: "2026-11-12",
+        },
+      ]);
+
+      expect(res).toEqual({
+        ok: false,
+        error: "Ocorreu um erro ao salvar as despesas.",
+      });
+    });
+
+    it("gera parcelas futuras e 12 meses de recorrência dentro da transação em saveExpensesBatch", async () => {
+      const insertValues = vi
+        .fn()
+        // 1º item: parcelada (1/3) -> insert atual (with returning) + insert 2 futuras
+        .mockReturnValueOnce({
+          returning: vi.fn().mockResolvedValue([{ id: "exp-inst-1" }]),
+        })
+        .mockResolvedValueOnce([])
+        // 2º item: recorrente -> insert recurring_expenses (with returning) + insert atual (with returning) + insert 12 futuras
+        .mockReturnValueOnce({
+          returning: vi.fn().mockResolvedValue([{ id: "rec-1" }]),
+        })
+        .mockReturnValueOnce({
+          returning: vi.fn().mockResolvedValue([{ id: "exp-rec-1" }]),
+        })
+        .mockResolvedValueOnce([]);
+
+      vi.mocked(db.transaction).mockImplementationOnce(async (cb) => {
+        const tx = {
+          insert: vi.fn().mockReturnValue({
+            values: insertValues,
+          }),
+        };
+        return cb(tx as never);
+      });
+
+      const res = await saveExpensesBatch([
+        {
+          month: "2026-11",
+          description: "Notebook",
+          amountCents: 30000,
+          categoryId: validUuid,
+          dueDate: "2026-11-10",
+          installment: { current: 1, total: 3 },
+        },
+        {
+          month: "2026-11",
+          description: "Condomínio",
+          amountCents: 45000,
+          categoryId: validUuid,
+          dueDate: "2026-11-15",
+          recurring: true,
+        },
+      ]);
+
+      expect(res).toEqual({
+        ok: true,
+        ids: ["exp-inst-1", "exp-rec-1"],
+        primaryMonth: "2026-11",
+        duplicateWarnings: [],
+      });
+
+      // Parcelas futuras (2/3 e 3/3)
+      const futureInstRows = insertValues.mock.calls[1]![0] as Array<{
+        installmentNumber: number;
+        referenceMonth: string;
+      }>;
+      expect(futureInstRows).toHaveLength(2);
+      expect(futureInstRows.map((r) => r.installmentNumber)).toEqual([2, 3]);
+
+      // Recorrência futura (12 meses à frente)
+      const futureRecRows = insertValues.mock.calls[4]![0] as Array<{
+        referenceMonth: string;
+        recurringId: string;
+      }>;
+      expect(futureRecRows).toHaveLength(12);
+      expect(futureRecRows[0]).toMatchObject({
+        referenceMonth: "2026-12-01",
+        recurringId: "rec-1",
+      });
+      expect(futureRecRows[11]).toMatchObject({
+        referenceMonth: "2027-11-01",
+        recurringId: "rec-1",
+      });
     });
   });
 });

@@ -41,9 +41,9 @@ Fluxo para importação de extratos bancários e faturas de cartão (arquivos OF
 ### `/importar/historico` (Histórico de Lotes)
 - Lista de lotes confirmados com data de importação, nome do arquivo, forma de pagamento vinculada, quantidade de lançamentos e ação de **Desfazer importação** (com modal de confirmação).
 
-## Escanear boleto ou comprovante (`/escanear`) — PENDENTE DE APROVAÇÃO
+## Escanear boleto ou comprovante (`/escanear`) — aprovado pelo Jefferson em 25/11/2026
 
-Fluxo assistido por OCR para ler um documento por vez (foto da câmera, imagem ou PDF, sem guardar o arquivo no servidor) e preencher uma despesa ou dar baixa em uma pendente. Nada é gravado sem revisão e confirmação do usuário.
+Fluxo assistido por OCR para ler um documento por vez (foto da câmera, imagem ou PDF, sem guardar o arquivo no servidor) e preencher uma ou várias despesas (boletos) ou dar baixa em uma pendente (comprovante). Nada é gravado sem revisão e confirmação do usuário.
 
 **Disponibilidade por configuração:** se `OCR_API_TOKEN` não estiver definido no servidor, o recurso fica oculto (nenhum ponto de entrada aparece).
 
@@ -259,6 +259,108 @@ Exibe o formulário **idêntico** ao de `05-lancar-despesa.md` (`NovaDespesa.dc.
 (Sem barra inferior cc-bottom)
 ```
 
+### Passo 2 — Vários boletos (`N > 1` boletos no mesmo documento)
+
+Quando o documento (ex.: PDF multipágina ou foto com mais de um código) retorna 2 ou mais boletos distintos (até `OCR_MAX_PAGES`, padrão 20), exibe uma tela de revisão em lote baseada visualmente em `/importar/[id]` (`BatchReviewView`, `BulkActionsBar`, `ReviewMobileCards` e `.cc-review-bar`), dentro de `.cc-wrap` (880px):
+
+1. **Topo do fluxo e resumo:**
+   - Cabeçalho `.cc-card__head`: título `h2.title` **"{N} boletos encontrados"** com apoio `.caption .cc-muted` (`"{X} selecionados · R$ {total}"`, valor em `.cc-num`) e botão `.cc-btn .cc-btn--secondary .cc-btn--sm` **"Trocar documento"** (volta ao Passo 1).
+   - Se houver falha parcial em páginas (`hasPartialFailure`): faixa em `var(--pending-soft)` / `var(--pending)` — *"Algumas páginas do documento não puderam ser lidas. Confira os boletos extraídos."*
+2. **Faixa "Aplicar a todos" (baseada em `BulkActionsBar`, `background: var(--brand-soft)`, `border: 1px solid var(--brand)`, `border-radius: var(--radius-md)`, `padding: var(--space-3) var(--space-4)`):**
+   - Checkbox **"Selecionar todos"** (`.cc-check`, alvo ≥ 40px) + contagem `"{selecionados} de {total} selecionados"`.
+   - Controles em lote (`.cc-select`, altura `40px`, com `aria-label` claro):
+     - **Tipo:** seleciona uma categoria da família para aplicar a todos os itens marcados.
+     - **Dono:** seleciona membro ou **"Família (dividir)"** (padrão inicial por item: **quem escaneou**; membro comum vê apenas a si mesmo e **"Família (dividir)"**).
+     - **Forma de pagamento:** `"Boleto / Pix"` ou formas ativas da família.
+     - **Status:** **Pendente** | **Pago** (quando muda para Pago em lote, define `Quem pagou` = usuário logado).
+3. **Cartões de boleto (1 `.cc-card` por boleto):**
+   - **Seleção inicial:** todos os boletos começam marcados (`selected = true`), **exceto** os que tiverem `duplicateWarning` (duplicata detectada via `fingerprint`), que começam desmarcados (`selected = false`).
+   - **Cartão resumido (estado padrão):**
+     - Topo: checkbox `.cc-check` (alvo ≥ 40px) · página de origem (`.caption .cc-muted`, ex.: `"Página 2"`), descrição/beneficiário em negrito, **Valor** (`.cc-num`), **Vencimento** (`dd/mm/aaaa` ou `"Sem vencimento"`), metadados (`"{Tipo} · {Dono} · {Status}"`).
+     - Avisos (sempre ícone + palavra/texto, nunca cor sozinha):
+       - `.cc-badge .cc-badge--pending` **"Confira"** quando houver baixa confiança (`conf < 0.80`), divergência linha×texto, valor zero ou vencimento ausente.
+       - Aviso de duplicata em `var(--pending-soft)` / `var(--pending)`: *"Já existe uma despesa parecida neste mês."* (item começa desmarcado).
+     - Botão `.cc-btn .cc-btn--secondary .cc-btn--sm` **"Editar"** (`aria-expanded`, mínimo 40px no celular) para abrir/recolher os campos completos daquele item.
+   - **Cartão expandido ("Editar"):**
+     - Exibe inline os campos daquele boleto no mesmo padrão de `NovaDespesa.dc.html` (Descrição, Valor `MoneyInput`, Vencimento `type="date"`, Tipo `.cc-chip`, De quem é a despesa com `MemberAvatar`, Forma de pagamento `.cc-select`, Status `.cc-seg`, Quem pagou `.cc-select` quando pago, Observação `"Linha digitável: …"`), e botão **"Fechar edição"** (`.cc-btn .cc-btn--ghost .cc-btn--sm`).
+   - **Destaque de erro:** item selecionado com campo inválido (valor ≤ 0, sem descrição, sem vencimento, sem categoria ou mês fechado) recebe borda `1px solid var(--danger)` e `box-shadow: inset 3px 0 0 var(--danger)` (igual `ReviewMobileCards.tsx`) + mensagem `role="alert"`.
+4. **Ações e barra fixa no celular:**
+   - **Desktop (`> 760px`):** `.cc-formfoot` com **Cancelar** (`.cc-btn--secondary`, → `/despesas`) e primário **"Lançar {X} despesas"** (ou **"Lançar despesa"** quando `X = 1`; desabilitado se `X = 0` ou houver erro de validação nos selecionados, exibindo motivo acessível).
+   - **Celular (`≤ 760px`):** barra fixa no rodapé (`.cc-review-bar` adaptada para `bottom: env(safe-area-inset-bottom, 0px)` pois `/escanear` não tem `.cc-bottom`) com **"Cancelar"** e **"Lançar {X} despesas"** em linha cheia, além de motivo `role="status"` quando desabilitado.
+5. **Salvamento em lote:** envia apenas os itens marcados para `confirmScannedExpensesAction(items)` em transação única (tudo ou nada). Em caso de erro em qualquer item, nada é gravado e o erro aparece em `role="alert"` no topo preservando as edições.
+
+#### Mockup ASCII — Passo 2 (Vários boletos)
+
+**Desktop (1120px):**
+```text
++------------------+------------------------------------------------------------------+
+| Contas da Casa   | <- Despesas                                                      |
+|                  | Escanear documento                                               |
+| [ ] Dashboard    |                                                                  |
+| [>] Despesas     | 3 boletos encontrados · 2 selecionados · R$ 548,90  [Trocar doc] |
+| [ ] Importar     |                                                                  |
+| [ ] Fechamento   | +--------------------------------------------------------------+ |
+| [ ] Tipos        | | [x] Selecionar todos (2 de 3)                                | |
+| [ ] Família      | | Aplicar a todos: [Tipo v] [Dono v] [Pagamento v] [Status v]  | |
+|                  | +--------------------------------------------------------------+ |
+|                  |                                                                  |
+|                  | +--------------------------------------------------------------+ |
+|                  | | [x] Página 1 · Companhia de Energia Elétrica     R$ 248,90   | |
+|                  | |     Vence 18/11/2026 · Contas da casa · Jefferson · Pendente | |
+|                  | |     [! Confira]                                   [ Editar ] | |
+|                  | +--------------------------------------------------------------+ |
+|                  | +--------------------------------------------------------------+ |
+|                  | | [x] Página 2 · Internet Fibra                    R$ 150,00   | |
+|                  | |     Vence 20/11/2026 · Contas da casa · Jefferson · Pendente | |
+|                  | |                                                   [ Editar ] | |
+|                  | +--------------------------------------------------------------+ |
+|                  | +--------------------------------------------------------------+ |
+|                  | | [ ] Página 3 · Condomínio                        R$ 150,00   | |
+|                  | |     [!] Já existe uma despesa parecida neste mês.  [ Editar ] | |
+|                  | +--------------------------------------------------------------+ |
+|                  | ---------------------------------------------------------------- |
+| [J] Jefferson    |                       [ Cancelar ]  [ Lançar 2 despesas ]      |
+|     Família · 3  |                                                                  |
++------------------+------------------------------------------------------------------+
+```
+
+**Celular (390px):**
+```text
++---------------------------------------+
+| [<]       Escanear documento          |
++---------------------------------------+
+| 3 boletos encontrados                 |
+| 2 selecionados · R$ 548,90  [Trocar]  |
+|                                       |
+| +-----------------------------------+ |
+| | [x] Selecionar todos (2 de 3)     | |
+| | Aplicar a todos:                  | |
+| | [Tipo v] [Dono v]                 | |
+| | [Pagamento v] [Status v]          | |
+| +-----------------------------------+ |
+|                                       |
+| +-----------------------------------+ |
+| | [x] Pág. 1              R$ 248,90 | |
+| | Companhia de Energia Elétrica     | |
+| | Vence 18/11 · Contas · Jefferson  | |
+| | [! Confira]            [ Editar ] | |
+| +-----------------------------------+ |
+| +-----------------------------------+ |
+| | [x] Pág. 2              R$ 150,00 | |
+| | Internet Fibra                    | |
+| | Vence 20/11 · Contas · Jefferson  | |
+| |                        [ Editar ] | |
+| +-----------------------------------+ |
+| +-----------------------------------+ |
+| | [ ] Pág. 3              R$ 150,00 | |
+| | Condomínio                        | |
+| | [!] Já existe parecida [ Editar ] | |
+| +-----------------------------------+ |
++---------------------------------------+
+| [ Cancelar ] [ Lançar 2 despesas ]    |  <- .cc-review-bar fixa
++---------------------------------------+
+```
+
 ### Passo 2 — Comprovante (casamento com pendente ou criação já paga)
 
 Tela em dois blocos empilhados (`.cc-wrap` 880px, `gap: var(--space-5)`):
@@ -394,7 +496,8 @@ Celular (390px):
 
 Ao confirmar no Passo 2 (seja **Lançar despesa**, **Marcar como paga** ou **Criar despesa já paga**), redireciona para `/despesas?mes=YYYY-MM` (no mês de referência da despesa criada ou paga) exibindo um banner no topo com `role="status"` (mesmo padrão visual de `ImportBatchBanner` em `04-despesas.md`: `var(--surface-raised)`, borda esquerda `4px solid var(--invest)` e botão fechar `X` ≥ 40px):
 
-- **Vindo de boleto:** *"Despesa lançada a partir do boleto."*
+- **Vindo de 1 boleto:** *"Despesa lançada a partir do boleto."*
+- **Vindo de N > 1 boletos:** *"{N} despesas lançadas a partir dos boletos."*
 - **Vindo de comprovante (marcando existente):** *"Despesa marcada como paga a partir do comprovante."*
 - **Vindo de comprovante (criando nova já paga):** *"Despesa lançada como paga a partir do comprovante."*
 
@@ -422,6 +525,7 @@ Ao confirmar no Passo 2 (seja **Lançar despesa**, **Marcar como paga** ou **Cri
 - **Topo e navegação:** `"← Despesas"` · `"Voltar"` · `"Escanear documento"`
 - **Passo 1:** `"Boleto"` · `"Comprovante"` · `"Arraste o boleto ou comprovante aqui ou clique para selecionar"` · `"Tirar foto"` · `"Escolher arquivo"` · `"Trocar"` · `"Enquadre o boleto inteiro, com boa luz e sem reflexo."` · `"Cancelar"` · `"Ler documento"` · `"Lendo documento…"` · `"Na fila do leitor. Isso pode levar alguns segundos."`
 - **Passo 2 — Boleto:** `"Conferir boleto"` · `"Trocar documento"` · `"Confira os campos marcados antes de lançar."` · `"Confira este dado no boleto."` · `"O valor ou vencimento da linha digitável difere do texto lido. Usamos os dados da linha; confira antes de salvar."` · `"Já existe uma despesa parecida neste mês. Confira antes de lançar para não duplicar."` · `"Algumas páginas do documento não puderam ser lidas. Confira os campos preenchidos."` · `"Despesa individual de {Nome}. Lançado por {usuário}."` · `'"Família" divide a despesa entre {participantes}, {regra}. Lançado por {usuário}.'` · `"Linha digitável: "` · `"Lançar despesa"`
+- **Passo 2 — Vários boletos:** `"{N} boletos encontrados"` · `"Aplicar a todos"` · `"Selecionar todos"` · `"Confira"` · `"Editar"` · `"Fechar edição"` · `"Lançar {N} despesas"`
 - **Passo 2 — Comprovante:** `"Pagamento lido"` · `"Trocar documento"` · `"Confira os dados lidos do comprovante."` · `"O mês {mês/ano} está fechado. Reabra o mês ou ajuste a data antes de salvar."` · `"Despesas parecidas"` · `"Nenhuma despesa pendente parecida foi encontrada nos últimos ou próximos 45 dias. Você pode criar uma nova despesa já marcada como paga."` · `"Apenas admin ou dono podem marcar despesas de outro membro."` · `"Data do pagamento"` · `"Marcar como paga"` · `"Criar despesa já paga"`
 - **Falha:** `"Não conseguimos ler este documento. Tente uma foto mais nítida ou preencha à mão."` · `"O leitor demorou demais. Tente de novo ou preencha à mão."` · `"O arquivo passa de 10 MB. Envie uma imagem ou PDF menor."` · `"Não foi possível abrir este arquivo. Envie uma foto ou PDF sem senha (JPG, PNG, WebP, TIFF, HEIC ou PDF)."` · `"Tentar de novo"` · `"Lançar manualmente"`
-- **Sucesso:** `"Despesa lançada a partir do boleto."` · `"Despesa marcada como paga a partir do comprovante."` · `"Despesa lançada como paga a partir do comprovante."`
+- **Sucesso:** `"Despesa lançada a partir do boleto."` · `"{N} despesas lançadas a partir dos boletos."` · `"Despesa marcada como paga a partir do comprovante."` · `"Despesa lançada como paga a partir do comprovante."`

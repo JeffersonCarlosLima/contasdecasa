@@ -11,6 +11,10 @@ export function isRouteActive(currentPath: string, routeHref: string): boolean {
     return cleanPath === "/";
   }
 
+  if (routeHref === "/despesas" && (cleanPath === "/escanear" || cleanPath.startsWith("/escanear/"))) {
+    return true;
+  }
+
   return cleanPath === routeHref || cleanPath.startsWith(`${routeHref}/`);
 }
 
@@ -18,18 +22,28 @@ export function isExpenseFormRoute(pathname: string): boolean {
   const cleanPath = sanitizePath(pathname);
   return (
     cleanPath === "/despesas/nova" ||
+    cleanPath === "/escanear" ||
+    cleanPath.startsWith("/escanear/") ||
     (cleanPath.startsWith("/despesas/") && cleanPath !== "/despesas")
   );
 }
 
 export function isEditExpenseRoute(pathname: string): boolean {
   const cleanPath = sanitizePath(pathname);
-  return isExpenseFormRoute(cleanPath) && cleanPath !== "/despesas/nova";
+  return (
+    isExpenseFormRoute(cleanPath) &&
+    cleanPath !== "/despesas/nova" &&
+    cleanPath !== "/escanear" &&
+    !cleanPath.startsWith("/escanear/")
+  );
 }
 
 export function getMobileHeaderTitle(pathname: string): string {
   const cleanPath = sanitizePath(pathname);
 
+  if (cleanPath === "/escanear" || cleanPath.startsWith("/escanear/")) {
+    return "Escanear documento";
+  }
   if (cleanPath === "/despesas/nova") {
     return "Lançar despesa";
   }

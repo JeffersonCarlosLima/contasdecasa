@@ -104,13 +104,14 @@ $SSH_CMD "cd $DEPLOY_DIR && docker compose run --rm migrate"
 > Se a migration falhar: **NÃO suba a aplicação nova**. Mantenha o container atual rodando e investigue os logs. Veja a seção de Rollback.
 
 ### Passo 5: Variáveis de Ambiente do OCR no Servidor (ANTES do `up`)
-Se ainda não estiverem configuradas em `$DEPLOY_DIR/.env`, acrescente `OCR_API_URL=https://ocr.rootflow.pro` (URL pública, pois o `indra-ocr` só escuta no loopback do Oracle e não alteramos o compose dele), `OCR_API_TIMEOUT_MS=60000` e copie `OCR_API_TOKEN` de `/DATA/Documents/projetos/indra-ocr/.env` **sem exibir o valor**:
+Se ainda não estiverem configuradas em `$DEPLOY_DIR/.env`, acrescente `OCR_API_URL=https://ocr.rootflow.pro` (URL pública, pois o `indra-ocr` só escuta no loopback do Oracle e não alteramos o compose dele), `OCR_API_TIMEOUT_MS=180000`, `OCR_MAX_PAGES=20` e copie `OCR_API_TOKEN` de `/DATA/Documents/projetos/indra-ocr/.env` **sem exibir o valor**:
 ```bash
 $SSH_CMD '
   ENV_APP="/DATA/Documents/projetos/contasdecasa/.env"
   ENV_OCR="/DATA/Documents/projetos/indra-ocr/.env"
   grep -q "^OCR_API_URL=" "$ENV_APP" || echo "OCR_API_URL=https://ocr.rootflow.pro" >> "$ENV_APP"
-  grep -q "^OCR_API_TIMEOUT_MS=" "$ENV_APP" || echo "OCR_API_TIMEOUT_MS=60000" >> "$ENV_APP"
+  grep -q "^OCR_API_TIMEOUT_MS=" "$ENV_APP" || echo "OCR_API_TIMEOUT_MS=180000" >> "$ENV_APP"
+  grep -q "^OCR_MAX_PAGES=" "$ENV_APP" || echo "OCR_MAX_PAGES=20" >> "$ENV_APP"
   grep -q "^OCR_API_TOKEN=" "$ENV_APP" || grep "^OCR_API_TOKEN=" "$ENV_OCR" >> "$ENV_APP"
 '
 ```

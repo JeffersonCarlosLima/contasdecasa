@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ExpenseFilters } from "./ExpenseFilters";
 import { ExpenseMobileList } from "./ExpenseMobileList";
 import { ExpenseTable } from "./ExpenseTable";
@@ -18,6 +19,7 @@ export interface ExpenseListViewProps {
   groups: ExpenseGroup[];
   closed?: boolean;
   splitDescription?: string;
+  ocrEnabled?: boolean;
 }
 
 export function ExpenseListView({
@@ -32,9 +34,22 @@ export function ExpenseListView({
   groups,
   closed = false,
   splitDescription,
+  ocrEnabled = false,
 }: ExpenseListViewProps) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {ocrEnabled && (
+        <div className="cc-only-sm">
+          <Link
+            href={`/escanear?mes=${month}`}
+            className="cc-btn cc-btn--secondary"
+            style={{ width: "100%", minHeight: "44px", textDecoration: "none" }}
+          >
+            Escanear boleto ou comprovante
+          </Link>
+        </div>
+      )}
+
       <ExpenseFilters
         currentMode={mode}
         currentStatus={currentStatus}

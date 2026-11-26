@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { scanDocument } from "./client";
-import { parseBoleto } from "./parse-boleto";
+import { parseBoleto, parseBoletos } from "./parse-boleto";
 import { parseComprovante } from "./parse-comprovante";
 import { indraOcrResponseSchema } from "./types";
 
@@ -106,5 +106,56 @@ describe("OCR fixtures (ponta a ponta: resposta real da API → cliente → pars
     expect(comprovante.confidence.payee).toBeCloseTo(0.865, 3);
     expect(comprovante.confidence.transactionId).toBeCloseTo(0.842, 3);
     expect(comprovante.warnings).toEqual([]);
+  });
+
+  it("processa documento multi-boletos (varios-boletos.json) com 3 boletos únicos em 2 páginas, 1 repetido e 1 arrecadação", async () => {
+    const rawFixture = loadFixtureJson("varios-boletos.json");
+    expect(() => indraOcrResponseSchema.parse(JSON.parse(rawFixture))).not.toThrow();
+
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(rawFixture, { status: 200, headers: { "Content-Type": "application/json" } }),
+    );
+
+    const ocrResult = await scanDocument(Buffer.from("fake-multi-pdf"), "boleto", {
+      fetchImpl: fetchMock,
+    });
+    const boletos = parseBoletos(ocrResult);
+
+    expect(boletos.kind).toBe("boletos");
+    expect(boletos.hasPartialFailure).toBe(false);
+    expect(boletos.items).toHaveLength(3);
+
+    expect(boletos.items[0]).toMatchObject({
+      pageIndex: 0,
+      boletoType: "bancario",
+      amountCents: 45000,
+      dueDate: "2026-12-10",
+      payee: "ESCOLA HORIZONTE LTDA",
+      payeeDocument: "11222333000181",
+      digitableLine: "23791111112222233333244444555559716560000045000",
+    });
+
+    expect(boletos.items[1]).toMatchObject({
+      pageIndex: 0,
+      boletoType: "arrecadacao",
+      amountCents: 13260,
+      dueDate: "2026-12-15",
+      payee: "COMPANHIA DE AGUA ESTADUAL S/A",
+      payeeDocument: "33444555000122",
+      digitableLine: "826900000017326000882026612150000091876543210002",
+    });
+
+    expect(boletos.items[2]).toMatchObject({
+      pageIndex: 1,
+      boletoType: "bancario",
+      amountCents: 68000,
+      dueDate: "2026-12-20",
+      payee: "CONDOMINIO PARQUE VERDE",
+      payeeDocument: "44555666000199",
+      digitableLine: "00199999948888877777366666555553916660000068000",
+    });
+
+    const uniqueIds = new Set(boletos.items.map((item) => item.id));
+    expect(uniqueIds.size).toBe(3);
   });
 });

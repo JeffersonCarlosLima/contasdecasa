@@ -3,7 +3,6 @@ import { MemberAvatar, type PersonColor } from "@/components/ui/MemberAvatar";
 import { BackChevronIcon } from "./icons";
 import {
   getMobileHeaderTitle,
-  isEditExpenseRoute,
   isExpenseFormRoute,
 } from "./nav-utils";
 
@@ -21,8 +20,7 @@ export function MobileHeader({
   const isExpenseForm = isExpenseFormRoute(pathname);
 
   if (isExpenseForm) {
-    const isEdit = isEditExpenseRoute(pathname);
-    const title = isEdit ? "Editar despesa" : "Lançar despesa";
+    const title = getMobileHeaderTitle(pathname);
 
     return (
       <header className="cc-mtop">

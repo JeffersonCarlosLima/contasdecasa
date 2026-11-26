@@ -6,5 +6,7 @@ export * from "./ExpenseTable";
 export * from "./ExpenseMobileList";
 export * from "./ExpenseListView";
 export * from "./ImportBatchBanner";
+export * from "./ScanResultBanner";
+export * from "./scan-banner-utils";
 export * from "./batch-summary";
 

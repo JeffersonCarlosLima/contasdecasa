@@ -9,7 +9,6 @@ import {
 } from "./types";
 
 const MAX_API_FILE_BYTES = 50 * 1024 * 1024;
-const DEFAULT_MAX_PAGES = 3;
 
 export interface ScanDocumentOptions {
   signal?: AbortSignal;
@@ -124,7 +123,7 @@ export async function scanDocument(
     throw new OcrError("FILE_TOO_LARGE");
   }
 
-  const maxPages = options.maxPages ?? DEFAULT_MAX_PAGES;
+  const maxPages = options.maxPages ?? env.maxPages;
   const endpoint = `${env.url}/ocr?format=json&max_pages=${encodeURIComponent(String(maxPages))}`;
   const fetchImpl = options.fetchImpl ?? fetch;
   const startedAt = Date.now();

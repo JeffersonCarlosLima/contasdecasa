@@ -1,6 +1,18 @@
 // shortcut: rate limit e semáforo globais em memória no processo único do servidor Node;
 // em ambiente com múltiplas instâncias seria necessário migrar para estado compartilhado (ex.: Redis).
 
+import { getOcrEnv } from "@/lib/env";
+
+const FALLBACK_QUEUE_TIMEOUT_MS = 180_000;
+
+export function getOcrQueueTimeoutMs(): number {
+  try {
+    return getOcrEnv().timeoutMs;
+  } catch {
+    return FALLBACK_QUEUE_TIMEOUT_MS;
+  }
+}
+
 export interface RateLimitResult {
   allowed: boolean;
   remaining: number;
@@ -214,7 +226,12 @@ export function checkOcrRateLimit(userId: string, now?: number): RateLimitResult
 
 export function withOcrSemaphore<T>(
   fn: () => Promise<T>,
-  options?: AcquireOptions
+  options: AcquireOptions = {}
 ): Promise<T> {
-  return ocrGlobalSemaphore.run(fn, options);
+  const timeoutMs =
+    options.timeoutMs !== undefined ? options.timeoutMs : getOcrQueueTimeoutMs();
+  return ocrGlobalSemaphore.run(fn, {
+    ...options,
+    timeoutMs,
+  });
 }

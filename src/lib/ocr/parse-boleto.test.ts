@@ -5,7 +5,7 @@ import {
   calcMod11Boleto,
   encodeDueFactor,
 } from "./boleto-utils";
-import { parseBoleto } from "./parse-boleto";
+import { parseBoleto, parseBoletos } from "./parse-boleto";
 
 function buildValidBancarioLine(params: {
   bank?: string;
@@ -233,3 +233,155 @@ describe("parseBoleto", () => {
     expect(result.hasPartialFailure).toBe(true);
   });
 });
+
+describe("parseBoletos (múltiplos boletos)", () => {
+  const refDate = new Date("2026-11-25T12:00:00Z");
+
+  it("retorna { kind: 'boletos', items: [1 item] } com id estável e pageIndex para boleto único", () => {
+    const factor = String(encodeDueFactor("2026-12-10"));
+    const line = buildValidBancarioLine({
+      bank: "237",
+      factor,
+      amount10: "0000015000",
+    });
+
+    const result = parseBoletos(
+      {
+        pages: [
+          {
+            page: 0,
+            source: "ocr",
+            lines: [
+              { box: [40, 40, 600, 70], text: line, conf: 0.95 },
+              { box: [40, 90, 500, 120], text: "Beneficiário: ACADEMIA BOA FORMA", conf: 0.92 },
+            ],
+          },
+        ],
+      },
+      { referenceDate: refDate },
+    );
+
+    expect(result.kind).toBe("boletos");
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]?.id).toBe(`boleto-0-${line}`);
+    expect(result.items[0]?.pageIndex).toBe(0);
+    expect(result.items[0]?.amountCents).toBe(15000);
+    expect(result.items[0]?.payee).toBe("ACADEMIA BOA FORMA");
+  });
+
+  it("separa múltiplos boletos na mesma página pela proximidade do box sem misturar campos", () => {
+    const line1 = buildValidBancarioLine({
+      bank: "341",
+      factor: String(encodeDueFactor("2026-12-05")),
+      amount10: "0000012000",
+      campoLivre25: "1111122222333334444455555",
+    });
+    const line2 = buildValidArrecadacaoLine({
+      segmento: "3",
+      identificadorValor: "6",
+      amount11: "00000028500",
+      campoLivre25: "9999988888777776666655555",
+    });
+
+    const result = parseBoletos(
+      {
+        pages: [
+          {
+            page: 0,
+            source: "ocr",
+            lines: [
+              { box: [40, 40, 900, 70], text: line1, conf: 0.96 },
+              { box: [40, 90, 500, 120], text: "Beneficiário: INTERNET RAPIDA", conf: 0.93 },
+              { box: [40, 130, 350, 160], text: "CNPJ: 10.100.100/0001-10", conf: 0.95 },
+              { box: [40, 420, 520, 450], text: "Beneficiário: ENERGIA DO SUL", conf: 0.94 },
+              { box: [40, 460, 360, 490], text: "CNPJ: 20.200.200/0001-20", conf: 0.94 },
+              { box: [40, 500, 320, 530], text: "Vencimento: 18/12/2026", conf: 0.97 },
+              { box: [40, 560, 920, 590], text: line2, conf: 0.91 },
+            ],
+          },
+        ],
+      },
+      { referenceDate: refDate },
+    );
+
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0]).toMatchObject({
+      pageIndex: 0,
+      boletoType: "bancario",
+      amountCents: 12000,
+      dueDate: "2026-12-05",
+      payee: "INTERNET RAPIDA",
+      payeeDocument: "10100100000110",
+    });
+    expect(result.items[1]).toMatchObject({
+      pageIndex: 0,
+      boletoType: "arrecadacao",
+      amountCents: 28500,
+      dueDate: "2026-12-18",
+      payee: "ENERGIA DO SUL",
+      payeeDocument: "20200200000120",
+    });
+  });
+
+  it("deduplica linha digitável repetida entre páginas sem vazar texto da cópia para outro boleto", () => {
+    const line1 = buildValidBancarioLine({
+      bank: "237",
+      factor: String(encodeDueFactor("2026-12-08")),
+      amount10: "0000030000",
+      campoLivre25: "1010101010101010101010101",
+    });
+    const line2 = buildValidBancarioLine({
+      bank: "001",
+      factor: String(encodeDueFactor("2026-12-22")),
+      amount10: "0000055000",
+      campoLivre25: "2020202020202020202020202",
+    });
+
+    const result = parseBoletos(
+      {
+        pages: [
+          {
+            page: 0,
+            source: "ocr",
+            lines: [
+              { box: [40, 50, 900, 80], text: line1, conf: 0.96 },
+              { box: [40, 100, 480, 130], text: "Beneficiário: CLUBE ESPORTIVO", conf: 0.94 },
+            ],
+          },
+          {
+            page: 1,
+            source: "ocr",
+            lines: [
+              { box: [40, 50, 900, 80], text: line1, conf: 0.95 },
+              { box: [40, 100, 480, 130], text: "Beneficiário: CLUBE ESPORTIVO", conf: 0.94 },
+              { box: [40, 440, 900, 470], text: line2, conf: 0.97 },
+              { box: [40, 490, 480, 520], text: "Beneficiário: SEGURO RESIDENCIAL", conf: 0.95 },
+            ],
+          },
+          {
+            page: 2,
+            source: "error",
+            lines: [],
+          },
+        ],
+      },
+      { referenceDate: refDate },
+    );
+
+    expect(result.hasPartialFailure).toBe(true);
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0]).toMatchObject({
+      pageIndex: 0,
+      amountCents: 30000,
+      payee: "CLUBE ESPORTIVO",
+      hasPartialFailure: true,
+    });
+    expect(result.items[1]).toMatchObject({
+      pageIndex: 1,
+      amountCents: 55000,
+      payee: "SEGURO RESIDENCIAL",
+      hasPartialFailure: true,
+    });
+  });
+});
+

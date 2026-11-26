@@ -1,11 +1,15 @@
 "use server";
 
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { expenses, importRules } from "@/db/schema";
-import { deleteExpense, markPaid, saveExpense } from "@/app/(app)/despesas/actions";
-import { todayISO } from "@/lib/dates";
+import {
+  markPaid,
+  saveExpensesBatch,
+  type SaveExpenseBatchItemInput,
+} from "@/app/(app)/despesas/actions";
+import { shortDate, todayISO } from "@/lib/dates";
 import { isOcrEnabled } from "@/lib/env";
 import { applyRules } from "@/lib/import/classify";
 import { fingerprint } from "@/lib/import/fingerprint";
@@ -18,19 +22,18 @@ import {
   withOcrSemaphore,
 } from "@/lib/ocr/limits";
 import { findMatchingExpenses, type ReceiptMatchResult } from "@/lib/ocr/match";
-import { parseBoleto } from "@/lib/ocr/parse-boleto";
+import { parseBoletos } from "@/lib/ocr/parse-boleto";
 import { parseComprovante } from "@/lib/ocr/parse-comprovante";
 import {
   OCR_ERROR_MESSAGES,
   isOcrError,
   ocrDocumentKindSchema,
-  type BoletoScan,
+  type BoletosScan,
   type ComprovanteScan,
   type OcrDocumentKind,
   type OcrErrorCode,
   type ScanResult,
 } from "@/lib/ocr/types";
-import { assertMonthOpen, toMonthDate } from "@/lib/period";
 import { requireMember } from "@/lib/session";
 import { saveExpenseSchema, type SaveExpenseInput } from "@/lib/validators/despesas";
 
@@ -58,6 +61,13 @@ export interface ScanSuggestion {
   paymentMethodId: string | null;
 }
 
+export interface BoletoItemMeta {
+  id: string;
+  duplicateExpense: DuplicateExpenseWarning | null;
+  duplicateWarning: string | null;
+  suggestion: ScanSuggestion;
+}
+
 export type ScanDocumentActionResult =
   | {
       ok: true;
@@ -66,6 +76,9 @@ export type ScanDocumentActionResult =
       matches: ReceiptMatchResult[];
       suggestion: ScanSuggestion;
       duplicateExpense: DuplicateExpenseWarning | null;
+      duplicateWarning: string | null;
+      boletosMeta: BoletoItemMeta[];
+      itemMetaById: Record<string, BoletoItemMeta>;
     }
   | {
       ok: false;
@@ -80,6 +93,22 @@ export interface ConfirmScannedExpenseInput extends SaveExpenseInput {
   transactionId?: string | null;
   paidOn?: string | null;
 }
+
+export interface ScannedBatchDuplicateWarning {
+  index: number;
+  existingExpenseId: string;
+  message: string;
+}
+
+export type ConfirmScannedExpensesResult =
+  | {
+      ok: true;
+      count: number;
+      ids: string[];
+      month: string;
+      duplicateWarnings: ScannedBatchDuplicateWarning[];
+    }
+  | { ok: false; error: string };
 
 export type ConfirmScannedExpenseResult =
   | {
@@ -130,7 +159,6 @@ function startsWithBytes(bytes: Uint8Array, prefix: number[], offset = 0): boole
 
 function isHeicMagicBytes(bytes: Uint8Array): boolean {
   if (bytes.length < 12) return false;
-  // ISO Base Media File Format: size(4) + "ftyp"(4) + major_brand(4)
   if (!startsWithBytes(bytes, [0x66, 0x74, 0x79, 0x70], 4)) return false;
   const brand = String.fromCharCode(
     bytes[8] ?? 0,
@@ -149,26 +177,21 @@ function isHeicMagicBytes(bytes: Uint8Array): boolean {
 }
 
 function detectMimeByMagicBytes(bytes: Uint8Array): AllowedMimeType | "heic" | null {
-  // PDF: "%PDF-"
   if (startsWithBytes(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])) {
     return "application/pdf";
   }
-  // JPEG: FF D8 FF
   if (startsWithBytes(bytes, [0xff, 0xd8, 0xff])) {
     return "image/jpeg";
   }
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (startsWithBytes(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
     return "image/png";
   }
-  // WebP: "RIFF" .... "WEBP"
   if (
     startsWithBytes(bytes, [0x52, 0x49, 0x46, 0x46], 0) &&
     startsWithBytes(bytes, [0x57, 0x45, 0x42, 0x50], 8)
   ) {
     return "image/webp";
   }
-  // TIFF little-endian ("II*\0") or big-endian ("MM\0*")
   if (
     startsWithBytes(bytes, [0x49, 0x49, 0x2a, 0x00]) ||
     startsWithBytes(bytes, [0x4d, 0x4d, 0x00, 0x2a])
@@ -182,17 +205,23 @@ function detectMimeByMagicBytes(bytes: Uint8Array): AllowedMimeType | "heic" | n
 }
 
 function chooseAutoScan(
-  boleto: BoletoScan,
+  boletos: BoletosScan,
   comprovante: ComprovanteScan
 ): ScanResult {
-  if (boleto.digitableLine || boleto.barcode || boleto.boletoType) {
-    return boleto;
+  const hasBoletoLine = boletos.items.some(
+    (item) => Boolean(item.digitableLine || item.barcode || item.boletoType)
+  );
+  if (hasBoletoLine) {
+    return boletos;
   }
   if (comprovante.transactionId || comprovante.method || comprovante.paidOn) {
     return comprovante;
   }
-  if (boleto.dueDate !== null || boleto.amountCents !== null) {
-    return boleto;
+  const hasBoletoFields = boletos.items.some(
+    (item) => item.dueDate !== null || item.amountCents !== null
+  );
+  if (hasBoletoFields) {
+    return boletos;
   }
   return comprovante;
 }
@@ -223,54 +252,61 @@ function buildOcrFingerprint(params: {
   });
 }
 
-async function findExistingByFingerprint(
+function formatDuplicateMessage(dup: DuplicateExpenseWarning): string {
+  return `Já existe uma despesa parecida (${dup.description}, vencimento ${shortDate(dup.dueDate)}).`;
+}
+
+async function findExistingByFingerprints(
   familyId: string,
-  fp: string | null
-): Promise<DuplicateExpenseWarning | null> {
-  if (!fp) return null;
-  const [existing] = await db
+  fps: string[]
+): Promise<Map<string, DuplicateExpenseWarning>> {
+  const map = new Map<string, DuplicateExpenseWarning>();
+  const uniqueFps = Array.from(new Set(fps.filter(Boolean)));
+  if (uniqueFps.length === 0) return map;
+
+  const rows = await db
     .select({
       id: expenses.id,
       description: expenses.description,
       amountCents: expenses.amountCents,
       dueDate: expenses.dueDate,
       referenceMonth: expenses.referenceMonth,
+      fingerprint: expenses.fingerprint,
     })
     .from(expenses)
     .where(
       and(
         eq(expenses.familyId, familyId),
-        eq(expenses.fingerprint, fp),
+        inArray(expenses.fingerprint, uniqueFps),
         isNull(expenses.deletedAt)
       )
-    )
-    .limit(1);
+    );
 
-  return existing ?? null;
-}
-
-async function suggestFromImportRules(params: {
-  familyId: string;
-  description: string | null;
-  amountCents: number | null;
-  date: string | null;
-  defaultOwnerMemberId: string;
-}): Promise<ScanSuggestion> {
-  if (!params.description) {
-    return {
-      categoryId: null,
-      ownerMemberId: params.defaultOwnerMemberId,
-      paymentMethodId: null,
-    };
+  for (const row of rows) {
+    if (row.fingerprint) {
+      map.set(row.fingerprint, {
+        id: row.id,
+        description: row.description,
+        amountCents: row.amountCents,
+        dueDate: row.dueDate,
+        referenceMonth: row.referenceMonth,
+      });
+    }
   }
 
+  return map;
+}
+
+async function loadFamilyClassificationRules(
+  familyId: string
+): Promise<ClassificationRule[]> {
   const ruleRows = await db
     .select()
     .from(importRules)
-    .where(eq(importRules.familyId, params.familyId))
+    .where(eq(importRules.familyId, familyId))
     .orderBy(desc(importRules.priority));
 
-  const rules: ClassificationRule[] = ruleRows.map((r) => ({
+  return ruleRows.map((r) => ({
     matchType: r.matchType,
     pattern: r.pattern,
     categoryId: r.categoryId,
@@ -278,6 +314,24 @@ async function suggestFromImportRules(params: {
     paymentMethodId: r.paymentMethodId,
     priority: r.priority,
   }));
+}
+
+function suggestWithRules(
+  rules: ClassificationRule[],
+  params: {
+    description: string | null;
+    amountCents: number | null;
+    date: string | null;
+    defaultOwnerMemberId: string;
+  }
+): ScanSuggestion {
+  if (!params.description) {
+    return {
+      categoryId: null,
+      ownerMemberId: params.defaultOwnerMemberId,
+      paymentMethodId: null,
+    };
+  }
 
   const row: ParsedRow = {
     lineNo: 1,
@@ -293,17 +347,6 @@ async function suggestFromImportRules(params: {
     ownerMemberId: params.defaultOwnerMemberId,
     paymentMethodId: matched?.paymentMethodId ?? null,
   };
-}
-
-function isUniqueConstraintError(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  const code = (err as { code?: unknown }).code;
-  if (code === "23505") return true;
-  const cause = (err as { cause?: unknown }).cause;
-  if (cause && typeof cause === "object") {
-    return (cause as { code?: unknown }).code === "23505";
-  }
-  return false;
 }
 
 const confirmScannedExpenseSchema = saveExpenseSchema.extend({
@@ -348,7 +391,7 @@ const confirmReceiptMatchSchema = z.object({
 /**
  * Recebe arquivo via FormData, valida autenticação, rate limit, tamanho (10 MB)
  * e MIME real por magic bytes, envia ao Indra OCR dentro do semáforo global
- * e devolve a sugestão extraída (nunca salva nada automaticamente).
+ * e devolve a sugestão extraída (lista de boletos ou comprovante; nunca salva sozinho).
  */
 export async function scanDocumentAction(
   formData: FormData
@@ -469,44 +512,78 @@ export async function scanDocumentAction(
 
   let scan: ScanResult;
   if (kind === "boleto") {
-    scan = parseBoleto(ocrResult);
+    scan = parseBoletos(ocrResult);
   } else if (kind === "comprovante") {
     scan = parseComprovante(ocrResult);
   } else {
-    scan = chooseAutoScan(parseBoleto(ocrResult), parseComprovante(ocrResult));
+    scan = chooseAutoScan(parseBoletos(ocrResult), parseComprovante(ocrResult));
   }
 
-  if (scan.kind === "boleto") {
-    const fp = buildOcrFingerprint({
-      familyId,
-      amountCents: scan.amountCents,
-      date: scan.dueDate,
-      payee: scan.payee,
-      externalId: scan.digitableLine ?? scan.barcode,
-    });
+  if (scan.kind === "boletos") {
+    const itemFingerprints = scan.items.map((item) =>
+      buildOcrFingerprint({
+        familyId,
+        amountCents: item.amountCents,
+        date: item.dueDate,
+        payee: item.payee,
+        externalId: item.digitableLine ?? item.barcode,
+      })
+    );
+    const hasDescriptions = scan.items.some((item) => Boolean(item.payee));
 
     try {
-      const [duplicateExpense, suggestion] = await Promise.all([
-        findExistingByFingerprint(familyId, fp),
-        suggestFromImportRules({
+      const [dupMap, rules] = await Promise.all([
+        findExistingByFingerprints(
           familyId,
-          description: scan.payee,
-          amountCents: scan.amountCents,
-          date: scan.dueDate,
-          defaultOwnerMemberId: member.id,
-        }),
+          itemFingerprints.filter((fp): fp is string => Boolean(fp))
+        ),
+        hasDescriptions
+          ? loadFamilyClassificationRules(familyId)
+          : Promise.resolve([]),
       ]);
 
+      const itemMetaById: Record<string, BoletoItemMeta> = {};
+      const boletosMeta: BoletoItemMeta[] = scan.items.map((item, idx) => {
+        const fp = itemFingerprints[idx] ?? null;
+        const duplicateExpense = fp ? (dupMap.get(fp) ?? null) : null;
+        const duplicateWarning = duplicateExpense
+          ? formatDuplicateMessage(duplicateExpense)
+          : null;
+        const suggestion = suggestWithRules(rules, {
+          description: item.payee,
+          amountCents: item.amountCents,
+          date: item.dueDate,
+          defaultOwnerMemberId: member.id,
+        });
+
+        const meta: BoletoItemMeta = {
+          id: item.id,
+          duplicateExpense,
+          duplicateWarning,
+          suggestion,
+        };
+        itemMetaById[item.id] = meta;
+        return meta;
+      });
+
+      const firstMeta = boletosMeta[0];
       return {
         ok: true,
         scan,
         detectedMime,
         matches: [],
-        suggestion,
-        duplicateExpense,
+        suggestion: firstMeta?.suggestion ?? {
+          categoryId: null,
+          ownerMemberId: member.id,
+          paymentMethodId: null,
+        },
+        duplicateExpense: firstMeta?.duplicateExpense ?? null,
+        duplicateWarning: firstMeta?.duplicateWarning ?? null,
+        boletosMeta,
+        itemMetaById,
       };
     } catch (err) {
-      console.error("Erro ao consultar dados para revisão de boleto:", err);
+      console.error("Erro ao consultar dados para revisão de boletos:", err);
       return {
         ok: false,
         error: "Ocorreu um erro ao consultar os dados da família. Tente novamente.",
@@ -524,7 +601,7 @@ export async function scanDocumentAction(
   });
 
   try {
-    const [matches, duplicateExpense, suggestion] = await Promise.all([
+    const [matches, dupMap, rules] = await Promise.all([
       scan.amountCents && scan.amountCents > 0
         ? findMatchingExpenses({
             familyId,
@@ -537,15 +614,20 @@ export async function scanDocumentAction(
             role,
           })
         : Promise.resolve([]),
-      findExistingByFingerprint(familyId, fp),
-      suggestFromImportRules({
-        familyId,
-        description: scan.payee,
-        amountCents: scan.amountCents,
-        date: scan.paidOn,
-        defaultOwnerMemberId: member.id,
-      }),
+      fp ? findExistingByFingerprints(familyId, [fp]) : Promise.resolve(new Map()),
+      scan.payee ? loadFamilyClassificationRules(familyId) : Promise.resolve([]),
     ]);
+
+    const duplicateExpense = fp ? (dupMap.get(fp) ?? null) : null;
+    const duplicateWarning = duplicateExpense
+      ? formatDuplicateMessage(duplicateExpense)
+      : null;
+    const suggestion = suggestWithRules(rules, {
+      description: scan.payee,
+      amountCents: scan.amountCents,
+      date: scan.paidOn,
+      defaultOwnerMemberId: member.id,
+    });
 
     return {
       ok: true,
@@ -554,6 +636,9 @@ export async function scanDocumentAction(
       matches,
       suggestion,
       duplicateExpense,
+      duplicateWarning,
+      boletosMeta: [],
+      itemMetaById: {},
     };
   } catch (err) {
     console.error("Erro ao consultar dados para revisão de comprovante:", err);
@@ -566,138 +651,106 @@ export async function scanDocumentAction(
 }
 
 /**
- * Efetiva a criação de uma despesa a partir de boleto ou comprovante revisado,
- * reutilizando saveExpense e markPaid e avisando em caso de duplicidade por fingerprint.
+ * Efetiva o lançamento de N despesas revisadas (boletos ou comprovante) numa única transação
+ * atômica (tudo ou nada), reutilizando as regras de saveExpense e avisando duplicidade por fingerprint.
  */
-export async function confirmScannedExpenseAction(
-  input: ConfirmScannedExpenseInput
-): Promise<ConfirmScannedExpenseResult> {
+export async function confirmScannedExpensesAction(
+  items: ConfirmScannedExpenseInput[]
+): Promise<ConfirmScannedExpensesResult> {
   const { member, familyId } = await requireMember();
 
-  const parsed = confirmScannedExpenseSchema.safeParse(input);
-  if (!parsed.success) {
+  if (!Array.isArray(items) || items.length === 0) {
     return {
       ok: false,
-      error: parsed.error.issues[0]?.message ?? "Dados inválidos para confirmação.",
+      error: "Selecione ao menos uma despesa para lançar.",
     };
   }
 
-  const {
-    digitableLine,
-    barcode,
-    transactionId,
-    paidOn,
-    ...restParsed
-  } = parsed.data;
-  const { sourceKind: _ignoredSourceKind, ...expenseInput } = restParsed;
-  void _ignoredSourceKind;
+  const batchInputs: SaveExpenseBatchItemInput[] = [];
 
-  // Se vier paidOn (comprovante já pago), valide o mês do pagamento antes de criar a despesa
-  if (expenseInput.paid && paidOn) {
-    try {
-      const expenseMonthDate = toMonthDate(expenseInput.month);
-      const paidMonthDate = toMonthDate(paidOn);
-      if (paidMonthDate !== expenseMonthDate) {
-        await assertMonthOpen(familyId, paidOn);
-      }
-    } catch (error) {
+  for (let i = 0; i < items.length; i += 1) {
+    const parsed = confirmScannedExpenseSchema.safeParse(items[i]);
+    if (!parsed.success) {
       return {
         ok: false,
-        error: error instanceof Error ? error.message : "O mês do pagamento está fechado.",
+        error: parsed.error.issues[0]?.message ?? `Dados inválidos no item ${i + 1}.`,
       };
     }
-  }
 
-  // Checagem defensiva de permissão caso membro tente lançar em nome de outro antes de criar
-  if (member.role === "membro") {
-    if (expenseInput.ownerMemberId !== null && expenseInput.ownerMemberId !== member.id) {
-      return {
-        ok: false,
-        error: "Você só pode lançar ou alterar despesas próprias ou da Família.",
-      };
-    }
-  }
-
-  const fp = buildOcrFingerprint({
-    familyId,
-    amountCents: expenseInput.amountCents,
-    date: paidOn ?? expenseInput.dueDate,
-    payee: expenseInput.description,
-    externalId: digitableLine ?? barcode ?? transactionId ?? null,
-  });
-
-  let existingDuplicate: DuplicateExpenseWarning | null = null;
-  try {
-    existingDuplicate = await findExistingByFingerprint(familyId, fp);
-  } catch (err) {
-    console.error("Erro ao verificar duplicidade da despesa:", err);
-    return {
-      ok: false,
-      error: "Ocorreu um erro ao verificar duplicidade da despesa.",
-    };
-  }
-
-  const shouldDeferPaidDate = Boolean(expenseInput.paid && paidOn);
-  const saveResult = await saveExpense({
-    ...expenseInput,
-    paid: shouldDeferPaidDate ? false : expenseInput.paid,
-  });
-
-  if (!saveResult.ok) {
-    return saveResult;
-  }
-
-  if (shouldDeferPaidDate && paidOn) {
-    const paidResult = await markPaid({
-      id: saveResult.id,
+    const {
+      digitableLine,
+      barcode,
+      transactionId,
       paidOn,
-    });
-    if (!paidResult.ok) {
-      // Evita deixar despesa pendente órfã caso a marcação de pagamento falhe
-      try {
-        await deleteExpense(saveResult.id);
-      } catch (rollbackErr) {
-        console.error("Erro ao reverter despesa órfã após falha em markPaid:", rollbackErr);
-      }
-      return paidResult;
-    }
-  }
+      ...restParsed
+    } = parsed.data;
+    const { sourceKind: _ignoredSourceKind, ...expenseInput } = restParsed;
+    void _ignoredSourceKind;
 
-  if (existingDuplicate) {
-    return {
-      ok: true,
-      id: saveResult.id,
-      duplicateWarning: "Já existia uma despesa com os mesmos dados.",
-      duplicateExpenseId: existingDuplicate.id,
-    };
-  }
-
-  if (fp) {
-    try {
-      await db
-        .update(expenses)
-        .set({ fingerprint: fp })
-        .where(
-          and(
-            eq(expenses.id, saveResult.id),
-            eq(expenses.familyId, familyId)
-          )
-        );
-    } catch (err) {
-      if (isUniqueConstraintError(err)) {
+    if (member.role === "membro") {
+      if (expenseInput.ownerMemberId !== null && expenseInput.ownerMemberId !== member.id) {
         return {
-          ok: true,
-          id: saveResult.id,
-          duplicateWarning: "Já existia uma despesa com os mesmos dados.",
+          ok: false,
+          error: "Você só pode lançar ou alterar despesas próprias ou da Família.",
         };
       }
-      console.error("Erro ao registrar fingerprint OCR:", err);
     }
+
+    const fp = buildOcrFingerprint({
+      familyId,
+      amountCents: expenseInput.amountCents,
+      date: paidOn ?? expenseInput.dueDate,
+      payee: expenseInput.description,
+      externalId: digitableLine ?? barcode ?? transactionId ?? null,
+    });
+
+    batchInputs.push({
+      ...expenseInput,
+      paidOn: paidOn ?? null,
+      fingerprint: fp,
+    });
+  }
+
+  const batchResult = await saveExpensesBatch(batchInputs);
+  if (!batchResult.ok) {
+    return batchResult;
   }
 
   return {
     ok: true,
-    id: saveResult.id,
+    count: batchResult.ids.length,
+    ids: batchResult.ids,
+    month: batchResult.primaryMonth,
+    duplicateWarnings: batchResult.duplicateWarnings.map((w) => ({
+      index: w.index,
+      existingExpenseId: w.existingExpenseId,
+      message: "Já existia uma despesa com os mesmos dados.",
+    })),
+  };
+}
+
+/**
+ * Efetiva a criação de 1 despesa a partir de boleto ou comprovante revisado,
+ * delegando para confirmScannedExpensesAction.
+ */
+export async function confirmScannedExpenseAction(
+  input: ConfirmScannedExpenseInput
+): Promise<ConfirmScannedExpenseResult> {
+  const res = await confirmScannedExpensesAction([input]);
+  if (!res.ok) {
+    return res;
+  }
+
+  const firstDup = res.duplicateWarnings[0];
+  return {
+    ok: true,
+    id: res.ids[0] ?? "",
+    ...(firstDup
+      ? {
+          duplicateWarning: firstDup.message,
+          duplicateExpenseId: firstDup.existingExpenseId,
+        }
+      : {}),
   };
 }
 

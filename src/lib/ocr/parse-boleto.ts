@@ -5,16 +5,20 @@ import {
   extractMoneyFromSnippet,
   findDigitableLineCandidates,
   normalizeOcrLines,
+  normalizeOcrPages,
   parsePtBrDateToIso,
   stripAccentsUpper,
+  type DigitableLineCandidate,
   type OcrLineInput,
   type OcrParseInput,
 } from "./boleto-utils";
 import {
   boletoScanSchema,
+  boletosScanSchema,
   LOW_CONFIDENCE_THRESHOLD,
   type BoletoConfidence,
   type BoletoScan,
+  type BoletosScan,
   type OcrWarning,
 } from "./types";
 
@@ -121,32 +125,89 @@ function pushLowConfidenceWarnings(
   }
 }
 
-export interface ParseBoletoOptions {
-  referenceDate?: Date;
+function boxCenter(box: number[]): { x: number; y: number } {
+  return {
+    x: (box[0]! + box[2]!) / 2,
+    y: (box[1]! + box[3]!) / 2,
+  };
+}
+
+function lineDistanceToCandidate(
+  line: OcrLineInput,
+  lineIndex: number,
+  candidate: DigitableLineCandidate,
+): number {
+  if (
+    line.box &&
+    line.box.length === 4 &&
+    candidate.box &&
+    candidate.box.length === 4
+  ) {
+    const lc = boxCenter(line.box);
+    const cc = boxCenter(candidate.box);
+    return Math.hypot((lc.x - cc.x) * 0.3, lc.y - cc.y);
+  }
+  return Math.abs(lineIndex - candidate.lineIndex);
 }
 
 /**
- * Extrai os campos de um boleto (bancário 47 dígitos ou arrecadação 48 dígitos)
- * a partir da resposta do OCR. Quando a linha digitável tem DV válido,
- * valor e vencimento da linha prevalecem sobre o texto.
+ * Particiona as linhas de uma página entre os candidatos válidos presentes nela
+ * usando proximidade geométrica do box (ou índice da linha quando sem box).
  */
-export function parseBoleto(
-  input: OcrParseInput,
-  options: ParseBoletoOptions = {},
-): BoletoScan {
-  const lines = normalizeOcrLines(input);
+function partitionPageLinesByCandidate(
+  pageLines: OcrLineInput[],
+  pageCandidates: DigitableLineCandidate[],
+): OcrLineInput[][] {
+  if (pageCandidates.length <= 1) {
+    return [pageLines];
+  }
+
+  const buckets: OcrLineInput[][] = pageCandidates.map(() => []);
+
+  for (let i = 0; i < pageLines.length; i++) {
+    const line = pageLines[i]!;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+
+    for (let k = 0; k < pageCandidates.length; k++) {
+      const dist = lineDistanceToCandidate(line, i, pageCandidates[k]!);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = k;
+      }
+    }
+
+    buckets[bestIdx]!.push(line);
+  }
+
+  return buckets;
+}
+
+function buildBoletoItem(params: {
+  id: string;
+  pageIndex: number;
+  regionLines: OcrLineInput[];
+  validCandidate?: DigitableLineCandidate;
+  invalidCandidate?: DigitableLineCandidate;
+  hasPartialFailure: boolean;
+}): BoletoScan {
+  const {
+    id,
+    pageIndex,
+    regionLines,
+    validCandidate,
+    invalidCandidate,
+    hasPartialFailure,
+  } = params;
+
   const warnings: OcrWarning[] = [];
 
-  if (input.hasPartialFailure) {
+  if (hasPartialFailure) {
     warnings.push({
       code: "PAGINA_COM_ERRO",
       message: "Algumas páginas do documento falharam na leitura. Confira todos os campos.",
     });
   }
-
-  const lineCandidates = findDigitableLineCandidates(lines, options.referenceDate);
-  const validCandidate = lineCandidates.find((c) => c.parsed.valid);
-  const invalidCandidate = !validCandidate ? lineCandidates[0] : undefined;
 
   if (invalidCandidate) {
     warnings.push({
@@ -157,12 +218,12 @@ export function parseBoleto(
   }
 
   const textAmount =
-    extractLabeledField(lines, AMOUNT_LABELS, extractMoneyFromSnippet) ??
-    extractFallbackAmount(lines);
+    extractLabeledField(regionLines, AMOUNT_LABELS, extractMoneyFromSnippet) ??
+    extractFallbackAmount(regionLines);
 
-  const textDueDate = extractLabeledField(lines, DUE_DATE_LABELS, parsePtBrDateToIso);
-  const payeeField = extractPayee(lines);
-  const payeeDocField = extractCpfOrCnpj(lines);
+  const textDueDate = extractLabeledField(regionLines, DUE_DATE_LABELS, parsePtBrDateToIso);
+  const payeeField = extractPayee(regionLines);
+  const payeeDocField = extractCpfOrCnpj(regionLines);
 
   let boletoType: BoletoScan["boletoType"] = null;
   let digitableLine: string | null = null;
@@ -240,6 +301,8 @@ export function parseBoleto(
   confidence.overall = computeOverallConfidence(confidence);
 
   return boletoScanSchema.parse({
+    id,
+    pageIndex,
     kind: "boleto",
     boletoType,
     amountCents,
@@ -250,6 +313,89 @@ export function parseBoleto(
     barcode,
     confidence,
     warnings,
-    hasPartialFailure: Boolean(input.hasPartialFailure),
+    hasPartialFailure,
   });
+}
+
+export interface ParseBoletoOptions {
+  referenceDate?: Date;
+}
+
+/**
+ * Extrai todos os boletos (bancários 47 dígitos ou arrecadação 48 dígitos)
+ * encontrados nas páginas do documento OCR, deduplicando linhas digitáveis repetidas
+ * e associando os campos pela página e proximidade geométrica do box de cada linha.
+ */
+export function parseBoletos(
+  input: OcrParseInput,
+  options: ParseBoletoOptions = {},
+): BoletosScan {
+  const hasPartialFailure = Boolean(
+    input.hasPartialFailure ||
+      input.pages?.some((page) => page.source === "error"),
+  );
+
+  const pageGroups = normalizeOcrPages(input);
+  const seenDigitableLines = new Set<string>();
+  const items: BoletoScan[] = [];
+
+  for (const group of pageGroups) {
+    const candidates = findDigitableLineCandidates(group.lines, options.referenceDate);
+    const validOnPage = candidates.filter((c) => c.parsed.valid);
+    if (validOnPage.length === 0) continue;
+
+    // Particiona usando todos os candidatos válidos da página para que um boleto repetido
+    // não "vaze" seu texto para outro boleto vizinho na mesma página.
+    const regions = partitionPageLinesByCandidate(group.lines, validOnPage);
+
+    for (let k = 0; k < validOnPage.length; k++) {
+      const candidate = validOnPage[k]!;
+      const lineKey = candidate.parsed.digitableLine;
+      if (seenDigitableLines.has(lineKey)) continue;
+      seenDigitableLines.add(lineKey);
+
+      items.push(
+        buildBoletoItem({
+          id: `boleto-${group.pageIndex}-${lineKey}`,
+          pageIndex: group.pageIndex,
+          regionLines: regions[k] ?? group.lines,
+          validCandidate: candidate,
+          hasPartialFailure,
+        }),
+      );
+    }
+  }
+
+  if (items.length === 0) {
+    const allLines = normalizeOcrLines(input);
+    const allCandidates = findDigitableLineCandidates(allLines, options.referenceDate);
+    const invalidCandidate = allCandidates[0];
+    const fallbackPage = pageGroups[0]?.pageIndex ?? 0;
+
+    items.push(
+      buildBoletoItem({
+        id: `boleto-${fallbackPage}-0`,
+        pageIndex: fallbackPage,
+        regionLines: allLines,
+        invalidCandidate,
+        hasPartialFailure,
+      }),
+    );
+  }
+
+  return boletosScanSchema.parse({
+    kind: "boletos",
+    items,
+    hasPartialFailure,
+  });
+}
+
+/**
+ * Extrai os campos de um único boleto (caso de 1 item retornado por `parseBoletos`).
+ */
+export function parseBoleto(
+  input: OcrParseInput,
+  options: ParseBoletoOptions = {},
+): BoletoScan {
+  return parseBoletos(input, options).items[0]!;
 }

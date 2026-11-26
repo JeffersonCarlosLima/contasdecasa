@@ -1,7 +1,7 @@
 # Só o app. O Postgres é externo: informe DATABASE_URL no .env.
 # Porta só em 127.0.0.1: o acesso público passa pelo Cloudflare Tunnel. APP_PORT no .env (padrão 3000).
 # OCR (opcional): informe OCR_API_URL (https://ocr.rootflow.pro — URL pública, pois o indra-ocr só escuta no loopback do Oracle),
-# OCR_API_TOKEN (sem valor no compose; vem do .env) e OCR_API_TIMEOUT_MS (padrão 60000) no .env. Sem OCR_API_TOKEN, o recurso fica oculto.
+# OCR_API_TOKEN (sem valor no compose; vem do .env), OCR_API_TIMEOUT_MS (padrão 180000) e OCR_MAX_PAGES (padrão 20) no .env. Sem OCR_API_TOKEN, o recurso fica oculto.
 services:
   app:
     build: .
@@ -15,7 +15,8 @@ services:
     environment:
       NODE_ENV: production
       OCR_API_URL: ${OCR_API_URL:-https://ocr.rootflow.pro}
-      OCR_API_TIMEOUT_MS: ${OCR_API_TIMEOUT_MS:-60000}
+      OCR_API_TIMEOUT_MS: ${OCR_API_TIMEOUT_MS:-180000}
+      OCR_MAX_PAGES: ${OCR_MAX_PAGES:-20}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null 2>&1 || exit 1"]
       interval: 30s

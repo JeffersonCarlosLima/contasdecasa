@@ -10,12 +10,14 @@ Validadas em `src/lib/env.ts` (`server-only`):
 | --- | --- | --- |
 | `OCR_API_URL` | `https://ocr.rootflow.pro` | URL base da API Indra OCR |
 | `OCR_API_TOKEN` | _(sem padrão)_ | Bearer token de autenticação. **Nunca** expor em código, logs ou cliente. Sem token, `isOcrEnabled()` retorna `false` e o recurso fica oculto. |
-| `OCR_API_TIMEOUT_MS` | `60000` | Timeout da requisição ao servidor OCR em milissegundos (1000..300000). |
+| `OCR_API_TIMEOUT_MS` | `180000` | Timeout da requisição ao servidor OCR em milissegundos (1000..600000). |
+| `OCR_MAX_PAGES` | `20` | Quantidade máxima de páginas enviadas por documento (`max_pages`, 0..200; 0 = todas). |
 
 ## Contrato da API
 
 - **Saúde (`GET /health`)**: sem autenticação, retorna `200` com `{"ok":true}`.
-- **Leitura (`POST /ocr?format=json&max_pages=3`)**:
+- **Leitura (`POST /ocr?format=json&max_pages=20`)**:
+  - `max_pages` é lido de `OCR_MAX_PAGES` (padrão `20`).
   - Header obrigatório: `Authorization: Bearer <OCR_API_TOKEN>`
   - Corpo: **bytes crus do arquivo** (não `multipart/form-data`).
   - Formatos aceitos: PDF e imagens (PNG, JPG, TIFF, WebP). HEIC deve ser convertido para JPEG no navegador antes do envio. Limite da API: 50 MB (o app limita o upload a 10 MB).
@@ -64,6 +66,7 @@ Em testes programáticos (Vitest ou Playwright), também é possível importar `
 
 - **Endpoints**: `GET /health` → `200 {"ok":true}` e `POST /ocr?format=json|md|text&max_pages=N` com bytes crus, header `Authorization: Bearer <OCR_API_TOKEN>`, validação de magic bytes (`PDF`, `JPEG`, `PNG`, `WebP`, `TIFF`), erros `400`, `401` e `413` e fila FIFO de **1 documento por vez**.
 - **Seleção de fixture** (marcador no texto/comentário do arquivo enviado):
+  - `varios-boletos` ou `multi` → `tests/fixtures/ocr/varios-boletos.json` (2 páginas, 3 boletos únicos com 1 repetido e 1 arrecadação)
   - `boleto-bancario` (padrão quando há magic bytes válidos sem marcador específico) → `tests/fixtures/ocr/boleto-bancario.json`
   - `conta-luz-arrecadacao` (ou `arrecadacao` / `conta-luz`) → `tests/fixtures/ocr/conta-luz-arrecadacao.json`
   - `comprovante-pix` (ou `comprovante` / `pix`) → `tests/fixtures/ocr/comprovante-pix.json`

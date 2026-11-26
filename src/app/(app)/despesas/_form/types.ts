@@ -61,4 +61,5 @@ export interface ExpenseFormProps {
   initialMonth?: string;
   canEdit?: boolean;
   canDelete?: boolean;
+  ocrEnabled?: boolean;
 }
