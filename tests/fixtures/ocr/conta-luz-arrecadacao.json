@@ -1,0 +1,33 @@
+{
+  "pages": [
+    {
+      "page": 0,
+      "source": "ocr",
+      "rotation": 0,
+      "note": "order=model",
+      "text": "FATURA DE ENERGIA ELETRICA\nBeneficiário: COMPANHIA DE ENERGIA DO NORTE S/A\nCNPJ: 22.333.444/0001-55\nUnidade Consumidora: 00987654\nVencimento: 12/12/2026\nValor a pagar: R$ 218,45\n83880000002-0 18450042202-5 61212000001-8 23456789012-8",
+      "markdown": "## FATURA DE ENERGIA ELETRICA\n\nBeneficiário: COMPANHIA DE ENERGIA DO NORTE S/A\n\nCNPJ: 22.333.444/0001-55\n\nVencimento: 12/12/2026\n\nValor a pagar: R$ 218,45\n\n83880000002-0 18450042202-5 61212000001-8 23456789012-8",
+      "lines": [
+        { "box": [60.0, 42.1, 460.5, 70.4], "text": "FATURA DE ENERGIA ELETRICA", "conf": 0.991 },
+        { "box": [60.0, 92.0, 620.8, 118.2], "text": "Beneficiário: COMPANHIA DE ENERGIA DO NORTE S/A", "conf": 0.928 },
+        { "box": [60.0, 128.4, 380.1, 154.0], "text": "CNPJ: 22.333.444/0001-55", "conf": 0.955 },
+        { "box": [60.0, 166.2, 410.7, 190.5], "text": "Unidade Consumidora: 00987654", "conf": 0.964 },
+        { "box": [640.0, 166.0, 920.3, 194.2], "text": "Vencimento: 12/12/2026", "conf": 0.977 },
+        { "box": [640.0, 206.5, 935.6, 236.0], "text": "Valor a pagar: R$ 218,45", "conf": 0.946 },
+        { "box": [60.0, 310.0, 1040.2, 342.8], "text": "83880000002-0 18450042202-5 61212000001-8 23456789012-8", "conf": 0.893 }
+      ],
+      "blocks": [
+        { "label": "Section-Header", "bbox": [60.0, 42.1, 460.5, 70.4], "text": "FATURA DE ENERGIA ELETRICA" },
+        { "label": "Text", "bbox": [60.0, 92.0, 1040.2, 342.8], "text": "Beneficiário: COMPANHIA DE ENERGIA DO NORTE S/A\nCNPJ: 22.333.444/0001-55\nVencimento: 12/12/2026\nValor a pagar: R$ 218,45\n83880000002-0 18450042202-5 61212000001-8 23456789012-8" }
+      ],
+      "timings": {
+        "orient_ms": 131.5,
+        "det_ms": 184.2,
+        "rec_ms": 112.9,
+        "order_ms": 44.0,
+        "total_ms": 341.0,
+        "table_ms": 0.004
+      }
+    }
+  ]
+}

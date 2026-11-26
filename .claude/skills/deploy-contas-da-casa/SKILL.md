@@ -31,6 +31,23 @@ Caso o ambiente de QA local tenha sido utilizado, encerre-o e valide o build de 
 pnpm build
 ```
 
+### Variáveis do OCR no `.env` do Servidor (ANTES do `up`)
+
+Para habilitar o recurso de escanear boletos e comprovantes (`Indra OCR`), é obrigatório **acrescentar `OCR_API_URL`, `OCR_API_TOKEN` e `OCR_API_TIMEOUT_MS` ao `.env` do servidor ANTES do `up`** (`/DATA/Documents/projetos/contasdecasa/.env`):
+
+- `OCR_API_URL=https://ocr.rootflow.pro` — usa a **URL pública** porque a API `indra-ocr` escuta apenas no loopback do servidor Oracle e **não mexemos no compose nem nos containers do `indra-ocr`**.
+- `OCR_API_TOKEN` — o token de produção é o mesmo do `indra-ocr`; no servidor ele está em `/DATA/Documents/projetos/indra-ocr/.env`. Copie **sem imprimir o valor** na tela nem em logs:
+  ```bash
+  ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" '
+    ENV_APP="/DATA/Documents/projetos/contasdecasa/.env"
+    ENV_OCR="/DATA/Documents/projetos/indra-ocr/.env"
+    grep -q "^OCR_API_URL=" "$ENV_APP" || echo "OCR_API_URL=https://ocr.rootflow.pro" >> "$ENV_APP"
+    grep -q "^OCR_API_TIMEOUT_MS=" "$ENV_APP" || echo "OCR_API_TIMEOUT_MS=60000" >> "$ENV_APP"
+    grep -q "^OCR_API_TOKEN=" "$ENV_APP" || grep "^OCR_API_TOKEN=" "$ENV_OCR" >> "$ENV_APP"
+  '
+  ```
+- Sem `OCR_API_TOKEN`, o app sobe normalmente, mas o recurso de escanear fica oculto.
+
 ---
 
 ## Procedimento de Deploy Automatizado
@@ -84,12 +101,23 @@ Caso precise executar manualmente:
    ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" \
      "cd /DATA/Documents/projetos/contasdecasa && docker compose run --rm migrate"
    ```
-5. **Up**:
+5. **Variáveis de ambiente do OCR no `.env` do servidor (ANTES do `up`)**:
+   Se ainda não existirem em `/DATA/Documents/projetos/contasdecasa/.env`, acrescente `OCR_API_URL=https://ocr.rootflow.pro`, `OCR_API_TIMEOUT_MS=60000` e copie `OCR_API_TOKEN` de `/DATA/Documents/projetos/indra-ocr/.env` sem exibir o valor:
+   ```bash
+   ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" '
+     ENV_APP="/DATA/Documents/projetos/contasdecasa/.env"
+     ENV_OCR="/DATA/Documents/projetos/indra-ocr/.env"
+     grep -q "^OCR_API_URL=" "$ENV_APP" || echo "OCR_API_URL=https://ocr.rootflow.pro" >> "$ENV_APP"
+     grep -q "^OCR_API_TIMEOUT_MS=" "$ENV_APP" || echo "OCR_API_TIMEOUT_MS=60000" >> "$ENV_APP"
+     grep -q "^OCR_API_TOKEN=" "$ENV_APP" || grep "^OCR_API_TOKEN=" "$ENV_OCR" >> "$ENV_APP"
+   '
+   ```
+6. **Up**:
    ```bash
    ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" \
      "cd /DATA/Documents/projetos/contasdecasa && docker compose up -d app"
    ```
-6. **Verificação**:
+7. **Verificação**:
    - Local: `curl -i -s http://127.0.0.1:3052/api/health` ➔ 200 `{"ok":true}`
    - Público: `curl -i -s https://contasdecasa.rootflow.pro/api/health` ➔ 200 `{"ok":true}`
 

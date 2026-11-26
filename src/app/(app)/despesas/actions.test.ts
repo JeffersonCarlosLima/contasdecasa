@@ -325,14 +325,184 @@ describe("despesas actions", () => {
         }),
       } as unknown as ReturnType<typeof db.select>);
 
+      const whereMock = vi.fn().mockResolvedValue([]);
+      const setMock = vi.fn().mockReturnValue({ where: whereMock });
       vi.mocked(db.update).mockReturnValueOnce({
-        set: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue([]),
-        }),
+        set: setMock,
       } as unknown as ReturnType<typeof db.update>);
 
       const res = await markPaid(validUuid);
       expect(res).toEqual({ ok: true });
+      expect(setMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "pago",
+          paidByMemberId: validUuid,
+        })
+      );
+    });
+
+    it("marca despesa como paga com paidOn válido gravando data do pagamento e paidByMemberId", async () => {
+      vi.mocked(db.select).mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([
+              {
+                id: validUuid,
+                familyId: "fam_123",
+                ownerMemberId: validUuid,
+                referenceMonth: "2026-11-01",
+              },
+            ]),
+          }),
+        }),
+      } as unknown as ReturnType<typeof db.select>);
+
+      const whereMock = vi.fn().mockResolvedValue([]);
+      const setMock = vi.fn().mockReturnValue({ where: whereMock });
+      vi.mocked(db.update).mockReturnValueOnce({
+        set: setMock,
+      } as unknown as ReturnType<typeof db.update>);
+
+      const res = await markPaid({ id: validUuid, paidOn: "2026-11-12" });
+      expect(res).toEqual({ ok: true });
+      expect(assertMonthOpen).toHaveBeenCalledWith("fam_123", "2026-11-01");
+      expect(setMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "pago",
+          paidAt: new Date("2026-11-12T12:00:00Z"),
+          paidByMemberId: validUuid,
+        })
+      );
+    });
+
+    it("valida também mês de paidOn quando diferente do mês de referência da despesa", async () => {
+      vi.mocked(db.select).mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([
+              {
+                id: validUuid,
+                familyId: "fam_123",
+                ownerMemberId: null,
+                referenceMonth: "2026-11-01",
+              },
+            ]),
+          }),
+        }),
+      } as unknown as ReturnType<typeof db.select>);
+
+      vi.mocked(assertMonthOpen)
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error("O mês 2026-10 está fechado para edição."));
+
+      const res = await markPaid({ id: validUuid, paidOn: "2026-10-29" });
+      expect(res).toEqual({
+        ok: false,
+        error: "O mês 2026-10 está fechado para edição.",
+      });
+    });
+
+    it("rejeita paidOn com data futura ou data inválida", async () => {
+      const tomorrow = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+      const resFuture = await markPaid({ id: validUuid, paidOn: tomorrow });
+      expect(resFuture).toEqual({
+        ok: false,
+        error: "A data de pagamento não pode ser futura.",
+      });
+
+      const resInvalidDate = await markPaid({ id: validUuid, paidOn: "2026-02-30" });
+      expect(resInvalidDate).toEqual({
+        ok: false,
+        error: "Data de pagamento inválida.",
+      });
+    });
+
+    it("impede membro comum de marcar despesa de outro membro como paga", async () => {
+      vi.mocked(db.select).mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([
+              {
+                id: validUuid,
+                familyId: "fam_123",
+                ownerMemberId: validOtherMemberUuid,
+                referenceMonth: "2026-11-01",
+              },
+            ]),
+          }),
+        }),
+      } as unknown as ReturnType<typeof db.select>);
+
+      const res = await markPaid({ id: validUuid, paidOn: "2026-11-10" });
+      expect(res).toEqual({
+        ok: false,
+        error: "Você só pode alterar despesas próprias ou da Família.",
+      });
+    });
+
+    it("permite admin marcar despesa de outro membro como paga registrando quem marcou", async () => {
+      vi.mocked(requireMember).mockResolvedValueOnce({
+        user: { id: "usr_admin" },
+        member: { id: validUuid, role: "admin" as const },
+        familyId: "fam_123",
+        role: "admin" as const,
+      } as unknown as Awaited<ReturnType<typeof requireMember>>);
+
+      vi.mocked(db.select).mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([
+              {
+                id: validUuid,
+                familyId: "fam_123",
+                ownerMemberId: validOtherMemberUuid,
+                referenceMonth: "2026-11-01",
+              },
+            ]),
+          }),
+        }),
+      } as unknown as ReturnType<typeof db.select>);
+
+      const whereMock = vi.fn().mockResolvedValue([]);
+      const setMock = vi.fn().mockReturnValue({ where: whereMock });
+      vi.mocked(db.update).mockReturnValueOnce({
+        set: setMock,
+      } as unknown as ReturnType<typeof db.update>);
+
+      const res = await markPaid({ id: validUuid, paidOn: "2026-11-10" });
+      expect(res).toEqual({ ok: true });
+      expect(setMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          paidByMemberId: validUuid,
+        })
+      );
+    });
+
+    it("impede marcar como paga quando o mês da despesa estiver fechado", async () => {
+      vi.mocked(db.select).mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([
+              {
+                id: validUuid,
+                familyId: "fam_123",
+                ownerMemberId: validUuid,
+                referenceMonth: "2026-10-01",
+              },
+            ]),
+          }),
+        }),
+      } as unknown as ReturnType<typeof db.select>);
+
+      vi.mocked(assertMonthOpen).mockRejectedValueOnce(
+        new Error("O mês 2026-10 está fechado para edição.")
+      );
+
+      const res = await markPaid({ id: validUuid, paidOn: "2026-10-15" });
+      expect(res).toEqual({
+        ok: false,
+        error: "O mês 2026-10 está fechado para edição.",
+      });
     });
 
     it("desmarca despesa paga voltando para pendente", async () => {

@@ -1,0 +1,33 @@
+{
+  "pages": [
+    {
+      "page": 0,
+      "source": "ocr",
+      "rotation": 0,
+      "note": "order=model",
+      "text": "BANCO EXEMPLO S.A.\n34191.O9123 34567.890123 34567.89OO08 9 165600OO034289\nBeneficiário: ASSOCIACAO EDUCACIONAL HORIZONTE LTDA\nCNPJ: 11.222.333/0001-81\nVencimento: 10/12/2026\nValor do documento: R$ 342,89\nPagável em qualquer banco até o vencimento",
+      "markdown": "BANCO EXEMPLO S.A.\n\n34191.O9123 34567.890123 34567.89OO08 9 165600OO034289\n\nBeneficiário: ASSOCIACAO EDUCACIONAL HORIZONTE LTDA\n\nCNPJ: 11.222.333/0001-81\n\nVencimento: 10/12/2026\n\nValor do documento: R$ 342,89",
+      "lines": [
+        { "box": [42.0, 38.5, 310.2, 64.1], "text": "BANCO EXEMPLO S.A.", "conf": 0.992 },
+        { "box": [320.4, 36.2, 1120.8, 66.0], "text": "34191.O9123 34567.890123 34567.89OO08 9 165600OO034289", "conf": 0.874 },
+        { "box": [42.0, 96.0, 680.5, 122.3], "text": "Beneficiário: ASSOCIACAO EDUCACIONAL HORIZONTE LTDA", "conf": 0.761 },
+        { "box": [700.0, 96.0, 980.4, 122.0], "text": "CNPJ: 11.222.333/0001-81", "conf": 0.948 },
+        { "box": [840.1, 148.2, 1110.6, 174.9], "text": "Vencimento: 10/12/2026", "conf": 0.985 },
+        { "box": [840.1, 198.0, 1135.0, 226.4], "text": "Valor do documento: R$ 342,89", "conf": 0.969 },
+        { "box": [42.0, 148.0, 540.2, 174.1], "text": "Pagável em qualquer banco até o vencimento", "conf": 0.931 }
+      ],
+      "blocks": [
+        { "label": "Section-Header", "bbox": [42.0, 36.2, 1120.8, 66.0], "text": "BANCO EXEMPLO S.A. 34191.O9123 34567.890123 34567.89OO08 9 165600OO034289" },
+        { "label": "Text", "bbox": [42.0, 96.0, 1135.0, 226.4], "text": "Beneficiário: ASSOCIACAO EDUCACIONAL HORIZONTE LTDA\nCNPJ: 11.222.333/0001-81\nVencimento: 10/12/2026\nValor do documento: R$ 342,89" }
+      ],
+      "timings": {
+        "orient_ms": 142.3,
+        "det_ms": 195.8,
+        "rec_ms": 118.4,
+        "order_ms": 48.2,
+        "total_ms": 362.4,
+        "table_ms": 0.005
+      }
+    }
+  ]
+}

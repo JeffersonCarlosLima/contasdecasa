@@ -1,9 +1,11 @@
 "use server";
 
 import { and, eq, gt, gte, isNull } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db";
 import { expenses, recurringExpenses } from "@/db/schema";
 import { futureInstallments, futureRecurrences } from "@/lib/calc/installments";
+import { todayISO } from "@/lib/dates";
 import { assertMonthOpen, toMonthDate } from "@/lib/period";
 import { requireMember } from "@/lib/session";
 import {
@@ -582,11 +584,41 @@ export async function deleteExpense(
   }
 }
 
-export async function markPaid(idOrInput: string | MarkPaidInput): Promise<ActionResult> {
+export type MarkPaidWithDateInput = MarkPaidInput & {
+  paidOn?: string | null;
+};
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!ISO_DATE_RE.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+const markPaidWithDateSchema = markPaidSchema.extend({
+  paidOn: z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? undefined : val),
+    z
+      .string({ message: "Data de pagamento inválida." })
+      .refine(isValidIsoCalendarDate, "Data de pagamento inválida.")
+      .refine((val) => val <= todayISO(), "A data de pagamento não pode ser futura.")
+      .optional()
+  ),
+});
+
+export async function markPaid(
+  idOrInput: string | MarkPaidWithDateInput
+): Promise<ActionResult> {
   const { member, familyId } = await requireMember();
 
   const raw = typeof idOrInput === "string" ? { id: idOrInput } : idOrInput;
-  const parsed = markPaidSchema.safeParse(raw);
+  const parsed = markPaidWithDateSchema.safeParse(raw);
   if (!parsed.success) {
     return {
       ok: false,
@@ -594,7 +626,7 @@ export async function markPaid(idOrInput: string | MarkPaidInput): Promise<Actio
     };
   }
 
-  const { id } = parsed.data;
+  const { id, paidOn } = parsed.data;
 
   const [existing] = await db
     .select()
@@ -622,9 +654,15 @@ export async function markPaid(idOrInput: string | MarkPaidInput): Promise<Actio
     }
   }
 
-  // Mês aberto
+  // Mês aberto (da despesa e do pagamento, caso paidOn caia em outro mês)
   try {
     await assertMonthOpen(familyId, existing.referenceMonth);
+    if (paidOn) {
+      const paidMonthDate = toMonthDate(paidOn);
+      if (paidMonthDate !== existing.referenceMonth) {
+        await assertMonthOpen(familyId, paidOn);
+      }
+    }
   } catch (error) {
     return {
       ok: false,
@@ -632,12 +670,14 @@ export async function markPaid(idOrInput: string | MarkPaidInput): Promise<Actio
     };
   }
 
+  const paidAt = paidOn ? new Date(`${paidOn}T12:00:00Z`) : new Date();
+
   try {
     await db
       .update(expenses)
       .set({
         status: "pago",
-        paidAt: new Date(),
+        paidAt,
         paidByMemberId: member.id,
         updatedAt: new Date(),
       })
