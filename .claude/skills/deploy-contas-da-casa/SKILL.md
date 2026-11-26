@@ -1,147 +1,177 @@
 ---
 name: deploy-contas-da-casa
-description: Como realizar o deploy em produção do Contas da Casa no servidor Oracle (Docker Compose + PostgreSQL compartilhado + Cloudflare Tunnel). Use ao publicar novas versões em produção, realizar rollbacks ou gerenciar o ambiente de testes de QA local.
+description: Como realizar o deploy em produção do Contas da Casa no servidor Hostinger srv2196476 (x86_64, Docker Compose, PostgreSQL compartilhado postgresql-fafn-postgresql-1 e Cloudflare Tunnel vps-hostinger). Use ao publicar novas versões, fazer rollback ou gerenciar o QA local.
 ---
 
-# Deploy do Contas da Casa
+# Deploy do Contas da Casa (Hostinger `srv2196476`)
 
-Instruções operacionais para publicação em produção da aplicação **Contas da Casa** (`contasdecasa-app`). Para a arquitetura completa e detalhes operacionais aprofundados, consulte [docs/deploy.md](file:///home/jefferson/Documentos/contasdecasa/docs/deploy.md).
+Instruções operacionais para publicação em produção da aplicação **Contas da Casa** (`contasdecasa-app`). Para a arquitetura completa e detalhes aprofundados, consulte [docs/deploy.md](file:///home/jefferson/Documentos/contasdecasa/docs/deploy.md).
+
+> [!NOTE]
+> O servidor **Oracle** (`serverx`, `aarch64`) **não é mais a produção** do Contas da Casa; ele permanece apenas como host da API `indra-ocr` (acessível publicamente em `https://ocr.rootflow.pro`). A produção do Contas da Casa roda no **Hostinger `srv2196476` (`x86_64`)**.
 
 ## Regras de Ouro (Invioláveis)
 
 1. **Nunca executar seed em produção**: `pnpm db:seed` jamais deve ser executado no banco de produção.
-2. **Nunca tocar em outras aplicações**: O servidor hospeda múltiplos projetos. Apenas a stack `contasdecasa` pode ser manipulada.
-3. **Nunca usar `pkill -f`**: Finalize processos exclusivamente pelos respectivos PIDs para não afetar outros serviços.
-4. **Sem segredos no Git**: Nenhuma chave SSH, IP de servidor ou variável confidencial deve ser persistida no repositório. Use variáveis de ambiente (`DEPLOY_HOST` e `DEPLOY_SSH_KEY`).
-5. **Backup sempre antes**: Toda publicação exige um backup via `pg_dump` conferido antes de qualquer alteração de código ou schema.
-6. **Deploy exige autorização**: Não realize deploy sem o aval explícito do responsável pelo projeto.
+2. **Nunca tocar em outros serviços do Hostinger**: nunca mexa em `menuaux` (`menuaux-app`), Postgres (`postgresql-fafn-postgresql-1`), `cloudflared` (`cloudflared-f2h0-cloudflared-1`) nem `deploy-api`.
+3. **Build sempre no Hostinger (`x86_64`)**: nunca copie imagens Docker prontas do Oracle (`aarch64`/ARM).
+4. **Nunca sobrescrever o `compose.yaml` nem `.env*` do servidor**: o `compose.yaml` em `/DATA/Documents/projetos/contasdecasa` é específico do Hostinger. Toda extração via `git archive` deve excluir `compose.yaml`, `compose.override.yaml`, `.env*` e `node_modules`.
+5. **Nunca usar `pkill -f`**: encerre processos exclusivamente pelo PID.
+6. **Sem segredos no Git nem em logs**: nunca exiba, logue ou comite chaves SSH, conteúdo de `.env` ou `OCR_API_TOKEN`.
+7. **Backup sempre antes**: toda publicação exige backup via `pg_dump` conferido antes de alterar código ou schema.
+8. **Deploy exige autorização**: não publique sem aval explícito do responsável pelo projeto.
+
+---
+
+## Acesso ao Servidor
+
+Use exclusivamente o wrapper de acesso do Hostinger (aceita stdin direto para `tar`/pipe, sem jamais ler ou imprimir chaves/.env):
+
+```bash
+bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinger.sh' "COMANDO"
+```
+
+- **Diretório único do app no servidor:** `/DATA/Documents/projetos/contasdecasa` (demais pastas em `/DATA/Documents/projetos/`: `_backup`, `_migracao`, `deploy-api` e `menuaux` — não tocar).
+- **Container da aplicação:** `contasdecasa-app` (imagem `contasdecasa-app:0.1.0`, porta `127.0.0.1:3052->3000`).
+- **Variáveis no Compose:** o `compose.yaml` do servidor injeta variáveis via `env_file: - .env` (em `app` e `migrate`); `environment:` define apenas `NODE_ENV`, `PORT='3000'` e `HOSTNAME='0.0.0.0'`. **Não é necessário editar `compose.yaml`** para adicionar novas variáveis — basta atualizar `.env` (`chmod 600`) e recriar o container.
+- **Banco PostgreSQL:** container `postgresql-fafn-postgresql-1`, rede externa `postgresql-fafn_default` (schemas `public` e `drizzle`).
+- **Túnel público:** `vps-hostinger` (`cloudflared-f2h0-cloudflared-1`) → `https://contasdecasa.rootflow.pro`.
 
 ---
 
 ## Pré-requisitos Verificáveis
 
-Antes de iniciar qualquer deploy, certifique-se de que os testes e builds locais estão verdes:
+Antes do deploy, valide testes, lint, typecheck e build local (com o QA local parado):
 
 ```bash
 pnpm test && pnpm lint && pnpm typecheck
-```
-
-Caso o ambiente de QA local tenha sido utilizado, encerre-o e valide o build de produção localmente:
-```bash
 pnpm build
 ```
 
-### Variáveis do OCR no `.env` do Servidor (ANTES do `up`)
-
-Para habilitar o recurso de escanear boletos e comprovantes (`Indra OCR`), é obrigatório **acrescentar `OCR_API_URL`, `OCR_API_TOKEN`, `OCR_API_TIMEOUT_MS` e `OCR_MAX_PAGES` ao `.env` do servidor ANTES do `up`** (`/DATA/Documents/projetos/contasdecasa/.env`):
-
-- `OCR_API_URL=https://ocr.rootflow.pro` — usa a **URL pública** porque a API `indra-ocr` escuta apenas no loopback do servidor Oracle e **não mexemos no compose nem nos containers do `indra-ocr`**.
-- `OCR_API_TIMEOUT_MS=180000` — timeout maior para suportar PDFs longos com vários boletos.
-- `OCR_MAX_PAGES=20` — teto de páginas lidas por documento.
-- `OCR_API_TOKEN` — o token de produção é o mesmo do `indra-ocr`; no servidor ele está em `/DATA/Documents/projetos/indra-ocr/.env`. Copie **sem imprimir o valor** na tela nem em logs:
-  ```bash
-  ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" '
-    ENV_APP="/DATA/Documents/projetos/contasdecasa/.env"
-    ENV_OCR="/DATA/Documents/projetos/indra-ocr/.env"
-    grep -q "^OCR_API_URL=" "$ENV_APP" || echo "OCR_API_URL=https://ocr.rootflow.pro" >> "$ENV_APP"
-    grep -q "^OCR_API_TIMEOUT_MS=" "$ENV_APP" || echo "OCR_API_TIMEOUT_MS=180000" >> "$ENV_APP"
-    grep -q "^OCR_MAX_PAGES=" "$ENV_APP" || echo "OCR_MAX_PAGES=20" >> "$ENV_APP"
-    grep -q "^OCR_API_TOKEN=" "$ENV_APP" || grep "^OCR_API_TOKEN=" "$ENV_OCR" >> "$ENV_APP"
-  '
-  ```
-- Sem `OCR_API_TOKEN`, o app sobe normalmente, mas o recurso de escanear fica oculto.
-
 ---
 
-## Procedimento de Deploy Automatizado
+## Procedimento de Deploy no Hostinger
 
-O repositório disponibiliza o script [scripts/deploy.sh](file:///home/jefferson/Documentos/contasdecasa/scripts/deploy.sh), que implementa o fluxo oficial de forma segura com `set -euo pipefail`.
+> [!IMPORTANT]
+> Não use `scripts/deploy.sh` legado (ele foi escrito para a infraestrutura antiga do Oracle e não exclui `compose.yaml`). Siga o fluxo abaixo com `hostinger.sh`.
 
-### Como Executar:
+### 1. Backup prévio do banco (`pg_dump`)
 
-1. Defina as variáveis no terminal (mantidas fora do versionamento):
-   ```bash
-   export DEPLOY_HOST="ubuntu@<IP_OU_HOST>"
-   export DEPLOY_SSH_KEY="/caminho/para/chave-ssh.key"
-   ```
-2. Execute o script a partir da raiz do projeto:
-   ```bash
-   ./scripts/deploy.sh
-   ```
+Gere e valide o backup a partir da `DATABASE_URL` do `.env` da aplicação (em variáveis, sem imprimir a senha) no container `postgresql-fafn-postgresql-1`:
 
-O script realiza autonomamente:
-- Validação das variáveis e da conectividade SSH.
-- Backup remoto via `pg_dump` em `/DATA/Documents/backups/` com conferência de tamanho.
-- Transferência atômica da árvore do commit atual (`HEAD`) via `git archive`, preservando `.env` e `compose.override.yaml`.
-- Build das imagens Docker `app` e `migrate` no servidor.
-- Execução das migrations pendentes (`docker compose run --rm migrate`). Aborta se houver falha sem subir a nova aplicação.
-- Subida controlada do container (`docker compose up -d app`).
-- Validação do endpoint `/api/health` (local na porta 3052 e público via Cloudflare) e checagem do status `healthy`.
+```bash
+bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinger.sh' '
+  set -euo pipefail
+  mkdir -p /DATA/Documents/backups
+  DB_URL="$(awk -F= "\$1==\"DATABASE_URL\"{sub(/^[^=]*=/,\"\"); print; exit}" /DATA/Documents/projetos/contasdecasa/.env | tr -d "\r\"'\''")"
+  DB_NO_PROTO="${DB_URL#*://}"
+  DB_CREDS="${DB_NO_PROTO%%@*}"
+  DB_HOST_PATH="${DB_NO_PROTO#*@}"
+  DB_USER="${DB_CREDS%%:*}"
+  DB_PASS="${DB_CREDS#*:}"
+  DB_NAME="${DB_HOST_PATH#*/}"
+  DB_NAME="${DB_NAME%%\?*}"
+  OUT="/DATA/Documents/backups/contasdecasa-pre-deploy-$(date +%Y-%m-%d_%H%M%S).sql"
+  docker exec -e PGPASSWORD="$DB_PASS" postgresql-fafn-postgresql-1 \
+    pg_dump -U "$DB_USER" -d "$DB_NAME" --no-owner --no-acl > "$OUT"
+  test -s "$OUT"
+  tail -n 10 "$OUT" | grep -q "PostgreSQL database dump complete"
+  ls -lh "$OUT"
+'
+```
 
----
+### 2. Tag da imagem anterior para rollback
 
-## Procedimento Manual Passo a Passo
+Salve uma tag da imagem `contasdecasa-app:0.1.0` atual antes de reconstruir (ex.: `pre-ocr` ou `pre-<release>`):
 
-Caso precise executar manualmente:
+```bash
+bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinger.sh' '
+  if docker image inspect contasdecasa-app:0.1.0 >/dev/null 2>&1; then
+    docker tag contasdecasa-app:0.1.0 contasdecasa-app:pre-release
+    docker images contasdecasa-app --format "{{.Repository}}:{{.Tag}} {{.ID}}"
+  fi
+'
+```
 
-1. **Backup**:
-   ```bash
-   ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" \
-     "docker exec postgresql pg_dump -U superuser -d contasdecasa > /DATA/Documents/backups/contasdecasa_backup_\$(date +%Y%m%d_%H%M%S).sql"
-   ```
-2. **Envio do Código**:
-   ```bash
-   git archive HEAD | ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" \
-     "tar -x -C /DATA/Documents/projetos/contasdecasa"
-   ```
-3. **Build**:
-   ```bash
-   ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" \
-     "cd /DATA/Documents/projetos/contasdecasa && docker compose build app migrate"
-   ```
-4. **Migrate**:
-   ```bash
-   ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" \
-     "cd /DATA/Documents/projetos/contasdecasa && docker compose run --rm migrate"
-   ```
-5. **Variáveis de ambiente do OCR no `.env` do servidor (ANTES do `up`)**:
-   Se ainda não existirem em `/DATA/Documents/projetos/contasdecasa/.env`, acrescente `OCR_API_URL=https://ocr.rootflow.pro`, `OCR_API_TIMEOUT_MS=180000`, `OCR_MAX_PAGES=20` e copie `OCR_API_TOKEN` de `/DATA/Documents/projetos/indra-ocr/.env` sem exibir o valor:
-   ```bash
-   ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" '
-     ENV_APP="/DATA/Documents/projetos/contasdecasa/.env"
-     ENV_OCR="/DATA/Documents/projetos/indra-ocr/.env"
-     grep -q "^OCR_API_URL=" "$ENV_APP" || echo "OCR_API_URL=https://ocr.rootflow.pro" >> "$ENV_APP"
-     grep -q "^OCR_API_TIMEOUT_MS=" "$ENV_APP" || echo "OCR_API_TIMEOUT_MS=180000" >> "$ENV_APP"
-     grep -q "^OCR_MAX_PAGES=" "$ENV_APP" || echo "OCR_MAX_PAGES=20" >> "$ENV_APP"
-     grep -q "^OCR_API_TOKEN=" "$ENV_APP" || grep "^OCR_API_TOKEN=" "$ENV_OCR" >> "$ENV_APP"
-   '
-   ```
-6. **Up**:
-   ```bash
-   ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" \
-     "cd /DATA/Documents/projetos/contasdecasa && docker compose up -d app"
-   ```
-7. **Verificação**:
-   - Local: `curl -i -s http://127.0.0.1:3052/api/health` ➔ 200 `{"ok":true}`
-   - Público: `curl -i -s https://contasdecasa.rootflow.pro/api/health` ➔ 200 `{"ok":true}`
+### 3. Envio do código preservando `compose.yaml` e `.env*`
+
+> [!WARNING]
+> **Sempre confira o commit em produção e faça rebase antes do `git archive`:** extrair `git archive` sobre uma árvore de outro commit (ex.: servidor à frente da branch local) deixa arquivos intermediários órfãos no disco (causando erro de build no TypeScript) e pode regredir correções recentes.
+
+```bash
+git archive --format=tar HEAD \
+  | bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinger.sh' \
+    "tar -x -C /DATA/Documents/projetos/contasdecasa --exclude=compose.yaml --exclude=compose.override.yaml --exclude='.env*' --exclude=node_modules"
+```
+
+Caso precise restaurar a working tree do servidor após sobreposição acidental (sem perder `compose.yaml` nem `.env*`): faça backup dos dois antes e rode `git checkout -- . ":!compose.yaml"` seguido de `git clean -fd -e ".env*" -e "compose*"` (**nunca** use `-x`).
+
+### 4. Variáveis do OCR no `.env` do servidor (ANTES do `up`)
+
+O `compose.yaml` do Hostinger injeta `.env` via `env_file: - .env` (sem precisar editar o `compose.yaml`). Garanta que `.env` tenha `chmod 600` e contenha `OCR_API_URL`, `OCR_API_TIMEOUT_MS`, `OCR_MAX_PAGES` e `OCR_API_TOKEN` **sem imprimir valores**:
+
+- `OCR_API_URL=https://ocr.rootflow.pro` (URL pública, pois a API `indra-ocr` roda no Oracle)
+- `OCR_API_TIMEOUT_MS=180000`
+- `OCR_MAX_PAGES=20`
+- `OCR_API_TOKEN` (mesmo token do `indra-ocr` no Oracle; adicione ao `.env` do Hostinger sem expor em logs)
+
+Conferir apenas os **nomes** presentes no `.env`:
+
+```bash
+bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinger.sh' \
+  "cut -d= -f1 /DATA/Documents/projetos/contasdecasa/.env | grep -E '^(APP_|DATABASE_URL|BETTER_AUTH_|OCR_)' | sort"
+```
+
+### 5. Build no Hostinger (`x86_64`), Migrate (`profile tools`) e `up` só do `app`
+
+```bash
+bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinger.sh' '
+  set -euo pipefail
+  cd /DATA/Documents/projetos/contasdecasa
+  docker compose build app migrate
+  docker compose --profile tools run --rm migrate
+  docker compose up -d --no-deps app
+'
+```
+
+### 6. Verificações pós-deploy
+
+```bash
+# 1. Healthcheck local e público
+bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinger.sh' \
+  "curl -fsS http://127.0.0.1:3052/api/health && echo ''"
+curl -fsS https://contasdecasa.rootflow.pro/api/health && echo ""
+
+# 2. Rota /escanear (esperado 307 para /entrar quando não autenticado ou 200 autenticado)
+curl -s -o /dev/null -w "escanear=%{http_code}\n" https://contasdecasa.rootflow.pro/escanear
+
+# 3. Somente NOMES das variáveis de ambiente no container (nunca valores)
+bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinger.sh' \
+  "docker exec contasdecasa-app printenv | cut -d= -f1 | sort | grep -E '^(APP_|DATABASE_URL|BETTER_AUTH_|OCR_)'"
+
+# 4. Alcance da API indra-ocr (no Oracle) a partir do container no Hostinger
+bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinger.sh' \
+  "docker exec contasdecasa-app wget -qO- https://ocr.rootflow.pro/health && echo ''"
+
+# 5. Garantir que menuaux continua saudável (HTTP 200)
+curl -s -o /dev/null -w "menuaux=%{http_code}\n" https://menuaux.com.br/api/health
+```
 
 ---
 
 ## Rollback em Caso de Falha
 
-- Se o erro ocorrer **antes** do `docker compose up -d app`: mantenha o container anterior no ar.
-- Se a aplicação nova apresentar regressão:
+- **Antes do `up`:** se o build ou `migrate` falhar antes de subir o novo `app`, o container anterior permanece ativo.
+- **Após o `up` (reverter para imagem anterior salva):**
   ```bash
-  git archive <commit_estavel_anterior> | ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" \
-    "tar -x -C /DATA/Documents/projetos/contasdecasa"
-  ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" \
-    "cd /DATA/Documents/projetos/contasdecasa && docker compose build app && docker compose up -d app"
+  bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinger.sh' '
+    set -euo pipefail
+    cd /DATA/Documents/projetos/contasdecasa
+    docker tag contasdecasa-app:pre-release contasdecasa-app:0.1.0
+    docker compose up -d --no-deps --no-build --force-recreate app
+  '
   ```
-- Se a migration corrompeu dados ou schema incompatível:
-  ```bash
-  ssh -o StrictHostKeyChecking=no -i "$DEPLOY_SSH_KEY" "$DEPLOY_HOST" \
-    "docker exec -i postgresql psql -U superuser -d contasdecasa < /DATA/Documents/backups/<arquivo_backup>.sql"
-  ```
+- **Restauração de banco (se migration incompatível):** restaurar o dump `.sql` gerado no Passo 1 no `postgresql-fafn-postgresql-1` (nunca tocando no schema `menuaux`).
 
 ---
 
@@ -163,6 +193,6 @@ Para testar antes do deploy com banco descartável:
      setsid env DATABASE_URL="postgres://postgres@localhost:55433/postgres" BETTER_AUTH_URL="http://localhost:3100" APP_URL="http://localhost:3100" PORT=3100 pnpm next dev -p 3100 </dev/null >/tmp/cc-next-qa.log 2>&1 &
      ```
 - **Derrubar QA**:
-  1. Identificar e matar PIDs de Next Dev e Postgres (porta 3100 e 55433).
+  1. Identificar e encerrar por PID Next Dev e Postgres (portas `3100` e `55433`).
   2. Parar Postgres: `/home/jefferson/bin/pg_ctl -D /tmp/cc-pg-qa-data stop`.
   3. Limpar `/tmp/cc-pg-qa-data`, `/tmp/cc-pg-qa.log`, `/tmp/cc-next-qa.log`.
