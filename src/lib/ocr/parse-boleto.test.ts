@@ -383,5 +383,103 @@ describe("parseBoletos (múltiplos boletos)", () => {
       hasPartialFailure: true,
     });
   });
+
+  it("ignora 'Agência/Código Beneficiário' ao buscar payee e não confunde CPF do pagador com payeeDocument", () => {
+    const line1 = buildValidBancarioLine({
+      bank: "237",
+      factor: String(encodeDueFactor("2026-11-24")),
+      amount10: "0000025791",
+      campoLivre25: "3392050006316198602015600",
+    });
+    const line2 = buildValidBancarioLine({
+      bank: "237",
+      factor: String(encodeDueFactor("2026-12-14")),
+      amount10: "0000025797",
+      campoLivre25: "3392050006316198702015600",
+    });
+
+    const result = parseBoletos(
+      {
+        pages: [
+          {
+            page: 0,
+            source: "hybrid",
+            lines: [
+              { box: [900, 26, 1626, 47], text: line1, conf: 1 },
+              { box: [5, 120, 225, 140], text: "Agência/Código Beneficiário", conf: 1 },
+              { box: [224, 119, 412, 138], text: "3392- / 0201560-9", conf: 1 },
+              { box: [454, 125, 545, 138], text: "Beneficiário", conf: 1 },
+              { box: [1362, 124, 1576, 142], text: "Agência/Código Beneficiário", conf: 1 },
+              { box: [581, 126, 1065, 146], text: "SUHAI SEGURADORA S/A - Cnpj: 16.825.255/0001-23", conf: 1 },
+              { box: [454, 520, 537, 537], text: "Pagador", conf: 1 },
+              { box: [535, 519, 1017, 534], text: "FULANO DE TAL - CNPJ/CPF: 111.222.333-44", conf: 1 },
+              { box: [905, 787, 1629, 808], text: line2, conf: 1 },
+              { box: [5, 881, 225, 902], text: "Agência/Código Beneficiário", conf: 1 },
+              { box: [222, 882, 415, 899], text: "3392- / 0201560-9", conf: 1 },
+              { box: [454, 888, 545, 902], text: "Beneficiário", conf: 1 },
+              { box: [1362, 887, 1576, 905], text: "Agência/Código Beneficiário", conf: 1 },
+              { box: [582, 890, 1065, 909], text: "SUHAI SEGURADORA S/A - Cnpj: 16.825.255/0001-23", conf: 1 },
+              { box: [454, 1283, 524, 1300], text: "Pagador", conf: 1 },
+              { box: [537, 1280, 1018, 1297], text: "FULANO DE TAL - CNPJ/CPF: 111.222.333-44", conf: 1 },
+            ],
+          },
+        ],
+      },
+      { referenceDate: refDate },
+    );
+
+    expect(result.items).toHaveLength(2);
+    for (const item of result.items) {
+      expect(item.payee).toBe("SUHAI SEGURADORA S/A");
+      expect(item.payeeDocument).toBe("16825255000123");
+    }
+  });
+
+  it("descarta CPF do pagador com linhas intercaladas e sem fallback errado quando não há CNPJ do beneficiário", () => {
+    const line = buildValidBancarioLine({
+      bank: "237",
+      factor: String(encodeDueFactor("2026-11-24")),
+      amount10: "0000025791",
+      campoLivre25: "3392050006316198602015600",
+    });
+
+    // Caso 1 e 2: "Pagador" -> linha intercalada "(+) Outros Acréscimos" -> "FULANO DE TAL - CNPJ/CPF:" -> CPF em i+3, sem CNPJ do beneficiário
+    const onlyPayerResult = parseBoleto(
+      {
+        lines: [
+          { text: line, conf: 1 },
+          { text: "Pagador", conf: 1 },
+          { text: "(+) Outros Acréscimos", conf: 1 },
+          { text: "FULANO DE TAL - CNPJ/CPF:", conf: 1 },
+          { text: "111.222.333-44", conf: 1 },
+          { text: "Beneficiário: EMPRESA SEM DOCUMENTO LTDA", conf: 1 },
+        ],
+      },
+      { referenceDate: refDate },
+    );
+
+    expect(onlyPayerResult.payee).toBe("EMPRESA SEM DOCUMENTO LTDA");
+    expect(onlyPayerResult.payeeDocument).toBeNull();
+
+    // Caso 3: "Recibo do Sacado" não deve descartar o CNPJ do beneficiário que vem na sequência
+    const reciboSacadoResult = parseBoleto(
+      {
+        lines: [
+          { text: line, conf: 1 },
+          { text: "Recibo do Sacado", conf: 1 },
+          { text: "Beneficiário: EMPRESA COM RECIBO LTDA", conf: 1 },
+          { text: "CNPJ: 16.825.255/0001-23", conf: 1 },
+          { text: "Pagador", conf: 1 },
+          { text: "(+) Outros Acréscimos", conf: 1 },
+          { text: "FULANO DE TAL - CNPJ/CPF:", conf: 1 },
+          { text: "111.222.333-44", conf: 1 },
+        ],
+      },
+      { referenceDate: refDate },
+    );
+
+    expect(reciboSacadoResult.payee).toBe("EMPRESA COM RECIBO LTDA");
+    expect(reciboSacadoResult.payeeDocument).toBe("16825255000123");
+  });
 });
 

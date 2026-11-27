@@ -369,7 +369,7 @@ describe("escanear actions", () => {
       ) as {
         pages: Array<{
           page: number;
-          source: "ocr" | "text" | "error";
+          source: "ocr" | "text" | "hybrid" | "error";
           rotation: number;
           note?: string;
           text: string;

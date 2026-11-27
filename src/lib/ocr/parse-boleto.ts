@@ -44,8 +44,8 @@ const AMOUNT_LABELS = [
 const PAYEE_LABELS = [
   /\bNOME\s+DO\s+BENEFICIARIO\b/,
   /\bBENEFICIARIO\s*\/\s*CEDENTE\b/,
-  /\bBENEFICIARIO\b/,
-  /\bCEDENTE\b/,
+  /(?<!(?:AGENCIA|CODIGO|COD\.?|AG\.?)(?:\s*[/\-]\s*|\s+(?:DO|DA|DE)\s+|\s+))\bBENEFICIARIO\b/,
+  /(?<!(?:AGENCIA|CODIGO|COD\.?|AG\.?)(?:\s*[/\-]\s*|\s+(?:DO|DA|DE)\s+|\s+))\bCEDENTE\b/,
   /\bFAVORECIDO\b/,
   /\bCONCESSIONARIA\b/,
   /\bORGAO\s+RECEBEDOR\b/,
@@ -60,19 +60,135 @@ const PAYEE_NOISE_PATTERNS = [
   /^CORTE\s+AQUI\b/,
   /^CPF\b/,
   /^CNPJ\b/,
+  /^(?:AGENCIA|AG\.?)\s*[/\-]\s*(?:CODIGO|COD\.?)\b/,
+  /^(?:CODIGO|COD\.?)(?:\s+(?:DO|DA|DE))?\s+(?:BENEFICIARIO|CEDENTE)\b/,
 ];
 
+const NON_PAYER_SECTION_PATTERN =
+  /\b(?:BENEFICIARIO|CEDENTE|FAVORECIDO|CONCESSIONARIA|ORGAO\s+RECEBEDOR|SACADOR|AUTENTICACAO|RECIBO\s+DO\s+SACADO)\b/;
+
+function isPayerLabelLine(normalizedUpper: string): boolean {
+  if (/\bRECIBO\s+DO\s+SACADO\b/.test(normalizedUpper)) return false;
+  return /\b(?:PAGADOR|SACADO)\b/.test(normalizedUpper);
+}
+
 function isValidPayeeCandidate(value: string): boolean {
+  if (!/[A-Za-zÀ-ÿ]/.test(value)) return false;
   const upper = stripAccentsUpper(value);
   return !PAYEE_NOISE_PATTERNS.some((p) => p.test(upper));
 }
 
 function extractPayee(lines: OcrLineInput[]) {
-  return extractLabeledField(lines, PAYEE_LABELS, (raw) => {
-    const cleaned = cleanEntityName(raw);
-    if (!cleaned || !isValidPayeeCandidate(cleaned)) return null;
-    return cleaned;
+  return extractLabeledField(
+    lines,
+    PAYEE_LABELS,
+    (raw) => {
+      const cleaned = cleanEntityName(raw);
+      if (!cleaned || !isValidPayeeCandidate(cleaned)) return null;
+      return cleaned;
+    },
+    { maxNextLines: 2 },
+  );
+}
+
+function isInSameColumnBlock(payerLine: OcrLineInput, candidateLine: OcrLineInput): boolean {
+  if (
+    !payerLine.box ||
+    payerLine.box.length !== 4 ||
+    !candidateLine.box ||
+    candidateLine.box.length !== 4
+  ) {
+    return true;
+  }
+  return (
+    candidateLine.box[2]! >= payerLine.box[0]! - 40 &&
+    candidateLine.box[0]! <= payerLine.box[2]! + 350
+  );
+}
+
+function isSameHorizontalRow(a: OcrLineInput, b: OcrLineInput): boolean {
+  if (!a.box || a.box.length !== 4 || !b.box || b.box.length !== 4) {
+    return false;
+  }
+  return Math.abs(boxCenter(a.box).y - boxCenter(b.box).y) <= 20;
+}
+
+function collectPayerDocuments(lines: OcrLineInput[]): Set<string> {
+  const docs = new Set<string>();
+
+  for (let i = 0; i < lines.length; i++) {
+    const payerLine = lines[i]!;
+    const normalized = stripAccentsUpper(payerLine.text);
+    if (!isPayerLabelLine(normalized)) continue;
+
+    // Quando o OCR ordena o valor da mesma linha visual imediatamente antes do rótulo "Pagador"
+    const startIdx =
+      i > 0 &&
+      isSameHorizontalRow(payerLine, lines[i - 1]!) &&
+      isInSameColumnBlock(payerLine, lines[i - 1]!) &&
+      !NON_PAYER_SECTION_PATTERN.test(stripAccentsUpper(lines[i - 1]!.text))
+        ? i - 1
+        : i;
+
+    let sawDocLabel = /\b(?:CNPJ|CPF)\b/.test(normalized);
+    const maxEnd = Math.min(lines.length, i + 6);
+
+    for (let j = startIdx; j < maxEnd; j++) {
+      const candidateLine = lines[j]!;
+      if (!isInSameColumnBlock(payerLine, candidateLine)) {
+        continue;
+      }
+
+      const candidateUpper = stripAccentsUpper(candidateLine.text);
+      if (j > i && NON_PAYER_SECTION_PATTERN.test(candidateUpper)) {
+        break;
+      }
+      if (/\b(?:CNPJ|CPF)\b/.test(candidateUpper)) {
+        sawDocLabel = true;
+      }
+
+      const direct = extractCpfOrCnpj([candidateLine]);
+      if (direct) {
+        docs.add(direct.value);
+        break;
+      }
+
+      if (sawDocLabel) {
+        const bareMatch = candidateLine.text.match(/\b(\d{14}|\d{11})\b/);
+        if (bareMatch) {
+          docs.add(bareMatch[1]!);
+          break;
+        }
+      }
+    }
+  }
+
+  return docs;
+}
+
+function extractPayeeDocument(lines: OcrLineInput[]) {
+  const payerDocs = collectPayerDocuments(lines);
+  const candidateLines = lines.filter((line) => {
+    const normalized = stripAccentsUpper(line.text);
+    if (isPayerLabelLine(normalized)) return false;
+    const doc = extractCpfOrCnpj([line]);
+    if (doc && payerDocs.has(doc.value)) return false;
+    return true;
   });
+
+  for (const pattern of PAYEE_LABELS) {
+    for (let i = 0; i < candidateLines.length; i++) {
+      const normalized = stripAccentsUpper(candidateLines[i]!.text);
+      if (!pattern.test(normalized)) continue;
+
+      const docNearPayee = extractCpfOrCnpj(candidateLines.slice(i, i + 4));
+      if (docNearPayee) {
+        return docNearPayee;
+      }
+    }
+  }
+
+  return extractCpfOrCnpj(candidateLines);
 }
 
 function extractFallbackAmount(lines: OcrLineInput[]) {
@@ -145,7 +261,19 @@ function lineDistanceToCandidate(
   ) {
     const lc = boxCenter(line.box);
     const cc = boxCenter(candidate.box);
-    return Math.hypot((lc.x - cc.x) * 0.3, lc.y - cc.y);
+    const dx = (lc.x - cc.x) * 0.3;
+    let dy = lc.y - cc.y;
+
+    // Em boletos bancários (47 dígitos), a linha digitável fica no cabeçalho do boleto;
+    // linhas muito acima dela pertencem ao boleto anterior em carnês com múltiplos boletos por página.
+    if (
+      candidate.parsed.boletoType === "bancario" &&
+      lc.y < candidate.box[1]! - 40
+    ) {
+      dy *= 4;
+    }
+
+    return Math.hypot(dx, dy);
   }
   return Math.abs(lineIndex - candidate.lineIndex);
 }
@@ -223,7 +351,7 @@ function buildBoletoItem(params: {
 
   const textDueDate = extractLabeledField(regionLines, DUE_DATE_LABELS, parsePtBrDateToIso);
   const payeeField = extractPayee(regionLines);
-  const payeeDocField = extractCpfOrCnpj(regionLines);
+  const payeeDocField = extractPayeeDocument(regionLines);
 
   let boletoType: BoletoScan["boletoType"] = null;
   let digitableLine: string | null = null;

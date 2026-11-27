@@ -74,7 +74,7 @@ export type IndraOcrLine = z.infer<typeof indraOcrLineSchema>;
 
 export const indraOcrPageSchema = z.object({
   page: z.number().int().nonnegative(),
-  source: z.enum(["ocr", "text", "error"]),
+  source: z.enum(["ocr", "text", "hybrid", "error"]),
   rotation: z.number().optional().default(0),
   note: z.string().nullable().optional(),
   text: z.string().optional().default(""),

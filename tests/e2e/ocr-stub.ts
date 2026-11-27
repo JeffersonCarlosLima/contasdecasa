@@ -25,7 +25,7 @@ export interface OcrStubServer {
 
 interface StubPage {
   page: number;
-  source: "ocr" | "text" | "error";
+  source: "ocr" | "text" | "hybrid" | "error";
   rotation?: number;
   note?: string | null;
   text: string;

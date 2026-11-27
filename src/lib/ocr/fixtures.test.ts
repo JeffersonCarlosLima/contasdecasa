@@ -158,4 +158,93 @@ describe("OCR fixtures (ponta a ponta: resposta real da API → cliente → pars
     const uniqueIds = new Set(boletos.items.map((item) => item.id));
     expect(uniqueIds.size).toBe(3);
   });
+
+  it("processa carnê real Bradesco/SUHAI (carne-suhai-bradesco.json) com source=hybrid e 9 boletos em 3 páginas", async () => {
+    const rawFixture = loadFixtureJson("carne-suhai-bradesco.json");
+    expect(() => indraOcrResponseSchema.parse(JSON.parse(rawFixture))).not.toThrow();
+
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(rawFixture, { status: 200, headers: { "Content-Type": "application/json" } }),
+    );
+
+    const ocrResult = await scanDocument(Buffer.from("fake-carne-pdf"), "boleto", {
+      fetchImpl: fetchMock,
+    });
+    expect(ocrResult.pages).toHaveLength(3);
+    expect(ocrResult.hasPartialFailure).toBe(false);
+
+    const boletos = parseBoletos(ocrResult);
+    expect(boletos.kind).toBe("boletos");
+    expect(boletos.items).toHaveLength(9);
+
+    const expected = [
+      {
+        pageIndex: 0,
+        dueDate: "2026-11-24",
+        amountCents: 25791,
+        digitableLine: "23793392095000631619986020156005916400000025791",
+      },
+      {
+        pageIndex: 0,
+        dueDate: "2026-12-14",
+        amountCents: 25797,
+        digitableLine: "23793392095000631619987020156003116600000025797",
+      },
+      {
+        pageIndex: 0,
+        dueDate: "2027-01-12",
+        amountCents: 25797,
+        digitableLine: "23793392095000631619988020156001616890000025797",
+      },
+      {
+        pageIndex: 1,
+        dueDate: "2027-02-12",
+        amountCents: 25797,
+        digitableLine: "23793392095000631619989020156009117200000025797",
+      },
+      {
+        pageIndex: 1,
+        dueDate: "2027-03-12",
+        amountCents: 25797,
+        digitableLine: "23793392095000631619990020156007817480000025797",
+      },
+      {
+        pageIndex: 1,
+        dueDate: "2027-04-12",
+        amountCents: 25797,
+        digitableLine: "23793392095000631619991020156005517790000025797",
+      },
+      {
+        pageIndex: 2,
+        dueDate: "2027-05-12",
+        amountCents: 25797,
+        digitableLine: "23793392095000631619992020156003518090000025797",
+      },
+      {
+        pageIndex: 2,
+        dueDate: "2027-06-14",
+        amountCents: 25797,
+        digitableLine: "23793392095000631619993020156001318420000025797",
+      },
+      {
+        pageIndex: 2,
+        dueDate: "2027-07-12",
+        amountCents: 25797,
+        digitableLine: "23793392095000631619994020156009418700000025797",
+      },
+    ];
+
+    boletos.items.forEach((item, idx) => {
+      expect(item).toMatchObject({
+        ...expected[idx],
+        boletoType: "bancario",
+        payee: "SUHAI SEGURADORA S/A",
+        payeeDocument: "16825255000123",
+        warnings: [],
+      });
+    });
+
+    const uniqueIds = new Set(boletos.items.map((item) => item.id));
+    expect(uniqueIds.size).toBe(9);
+  });
 });

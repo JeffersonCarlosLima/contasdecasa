@@ -557,7 +557,7 @@ export interface OcrLineInput {
 
 export interface OcrPageInput {
   page: number;
-  source: "ocr" | "text" | "error";
+  source: "ocr" | "text" | "hybrid" | "error";
   text?: string;
   lines?: Array<{ box?: number[]; text: string; conf?: number }>;
 }
@@ -657,7 +657,10 @@ export function extractLabeledField<T>(
   lines: OcrLineInput[],
   labelPatterns: RegExp[],
   extractor: (candidateText: string) => T | null,
+  options: { maxNextLines?: number } = {},
 ): ExtractedField<T> | null {
+  const maxNextLines = options.maxNextLines ?? 1;
+
   for (const pattern of labelPatterns) {
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!;
@@ -681,8 +684,8 @@ export function extractLabeledField<T>(
         }
       }
 
-      if (i + 1 < lines.length) {
-        const nextLine = lines[i + 1]!;
+      for (let offset = 1; offset <= maxNextLines && i + offset < lines.length; offset++) {
+        const nextLine = lines[i + offset]!;
         const nextExtracted = extractor(nextLine.text.trim());
         if (nextExtracted !== null) {
           return {
@@ -759,6 +762,7 @@ export function cleanEntityName(raw: string): string | null {
     .replace(/\b(?:CPF|CNPJ)\s*:?\s*\d{2,3}\.?\d{3}\.?\d{3}(?:\/?\d{4})?-?\d{2}\b/gi, " ")
     .replace(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g, " ")
     .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, " ")
+    .replace(/[\s:\-–|/]*(?:\b(?:CNPJ|CPF)(?:\s*\/\s*(?:CNPJ|CPF))?)\s*:?\s*$/gi, " ")
     .replace(/^[\s:\-–|/]+/, "")
     .replace(/[\s:\-–|/]+$/, "")
     .replace(/\s+/g, " ")

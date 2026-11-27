@@ -44,6 +44,44 @@ function isAbortLikeError(err: unknown): boolean {
   );
 }
 
+function describeTypeAtPath(root: unknown, path: ReadonlyArray<PropertyKey>): string {
+  let curr: unknown = root;
+  for (const key of path) {
+    if (curr === null || typeof curr !== "object") {
+      return "undefined";
+    }
+    curr = (curr as Record<PropertyKey, unknown>)[key];
+  }
+  if (curr === null) return "null";
+  if (Array.isArray(curr)) return "array";
+  return typeof curr;
+}
+
+function summarizeSchemaIssues(
+  rawJson: unknown,
+  issues: ReadonlyArray<{
+    code: string;
+    path: ReadonlyArray<PropertyKey>;
+    expected?: unknown;
+    values?: unknown;
+  }>,
+) {
+  return issues.slice(0, 10).map((issue) => {
+    const expected =
+      typeof issue.expected === "string"
+        ? issue.expected
+        : Array.isArray(issue.values)
+          ? issue.values.join("|")
+          : undefined;
+    return {
+      path: issue.path.map(String).join(".") || "<root>",
+      code: issue.code,
+      ...(expected !== undefined ? { expected } : {}),
+      received: describeTypeAtPath(rawJson, issue.path),
+    };
+  });
+}
+
 async function executeRequest(params: {
   endpoint: string;
   token: string;
@@ -196,6 +234,7 @@ export async function scanDocument(
 
   const parsed = indraOcrResponseSchema.safeParse(rawJson);
   if (!parsed.success) {
+    console.warn("[ocr] INVALID_RESPONSE", summarizeSchemaIssues(rawJson, parsed.error.issues));
     throw new OcrError("INVALID_RESPONSE");
   }
 

@@ -243,7 +243,34 @@ describe("scanDocument (Indra OCR client)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("falha com INVALID_RESPONSE quando JSON é inválido ou fora do schema", async () => {
+  it("aceita páginas com source='hybrid' retornado pelo Indra OCR", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          pages: [
+            {
+              page: 0,
+              source: "hybrid",
+              text: "Boleto híbrido",
+              lines: [{ box: [0, 0, 100, 20], text: "Boleto híbrido", conf: 0.99 }],
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const result = await scanDocument(Buffer.from([0x25, 0x50, 0x44, 0x46, 0x2d]), "boleto", {
+      fetchImpl: fetchMock,
+    });
+    expect(result.hasPartialFailure).toBe(false);
+    expect(result.pages[0]?.source).toBe("hybrid");
+    expect(result.text).toBe("Boleto híbrido");
+  });
+
+  it("falha com INVALID_RESPONSE quando JSON é inválido ou fora do schema e registra console.warn sem vazar conteúdo", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
     const badJsonFetch = vi.fn<typeof fetch>().mockResolvedValue(
       new Response("not-json", { status: 200 }),
     );
@@ -252,11 +279,41 @@ describe("scanDocument (Indra OCR client)", () => {
     ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
 
     const badSchemaFetch = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(JSON.stringify({ unexpected: true }), { status: 200 }),
+      new Response(
+        JSON.stringify({
+          pages: [
+            {
+              page: 0,
+              source: "modo-secreto-invalido",
+              text: "TEXTO CONFIDENCIAL DO BOLETO CPF 123.456.789-00",
+              lines: [],
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
     );
     await expect(
       scanDocument(Buffer.from([1, 2, 3]), "boleto", { fetchImpl: badSchemaFetch }),
     ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const [prefix, loggedIssues] = warnSpy.mock.calls[0]!;
+    expect(prefix).toBe("[ocr] INVALID_RESPONSE");
+    expect(loggedIssues).toEqual([
+      {
+        path: "pages.0.source",
+        code: "invalid_value",
+        expected: "ocr|text|hybrid|error",
+        received: "string",
+      },
+    ]);
+
+    const serialized = JSON.stringify(warnSpy.mock.calls);
+    expect(serialized).not.toContain("segredo-super-confidencial");
+    expect(serialized).not.toContain("TEXTO CONFIDENCIAL DO BOLETO");
+    expect(serialized).not.toContain("123.456.789-00");
+    expect(serialized).not.toContain("modo-secreto-invalido");
   });
 
   it("sinaliza falha parcial quando só parte das páginas tem source=error e falha com UNRECOGNIZED se todas falham", async () => {
