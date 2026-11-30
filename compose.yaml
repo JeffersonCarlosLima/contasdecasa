@@ -12,6 +12,10 @@ services:
     env_file: .env
     environment:
       NODE_ENV: production
+      WARRANTY_FILES_DIR: /data/garantias
+    volumes:
+      # Notas fiscais enviadas em /garantias (PDF/fotos). Incluir no backup.
+      - garantias:/data/garantias
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null 2>&1 || exit 1"]
       interval: 30s
@@ -26,3 +30,6 @@ services:
       target: migrate
     env_file: .env
     profiles: ["tools"]
+
+volumes:
+  garantias:

@@ -80,6 +80,14 @@ $SSH_CMD "tail -n 5 $BACKUP_ARQUIVO"
 > [!IMPORTANT]
 > Se o arquivo de backup estiver vazio ou não contiver `-- PostgreSQL database dump complete --`, **ABORTAR IMEDIATAMENTE**.
 
+#### Arquivos das notas fiscais (`/garantias`)
+Os PDFs/fotos ficam no volume Docker `garantias` (não no PostgreSQL). Faça também o backup do volume:
+```bash
+$SSH_CMD "docker run --rm -v contasdecasa_garantias:/dados -v $BACKUP_DIR:/backup alpine tar czf /backup/garantias_${DATA_HORA}.tgz -C /dados ."
+```
+(o nome do volume é `<projeto>_garantias`; confira com `docker volume ls`). No `.env` do servidor defina `OCR_API_TOKEN` e,
+se a URL pública da Indra não for usada, `OCR_API_URL` (o `127.0.0.1:8766` do Oracle não é alcançável de dentro do container).
+
 ### Passo 2: Envio do Código via Git Archive
 O código do commit aprovado (`HEAD`) é empacotado e transferido sem incluir arquivos git ou arquivos locais de desenvolvimento. Os arquivos `.env` e `compose.override.yaml` presentes no servidor **são preservados intactos**:
 ```bash

@@ -5,6 +5,7 @@ import {
   getMobileHeaderTitle,
   isEditExpenseRoute,
   isExpenseFormRoute,
+  isWarrantyFormRoute,
 } from "./nav-utils";
 
 export interface MobileHeaderProps {
@@ -41,6 +42,23 @@ export function MobileHeader({
   }
 
   const title = getMobileHeaderTitle(pathname);
+
+  if (isWarrantyFormRoute(pathname)) {
+    return (
+      <header className="cc-mtop">
+        <Link
+          href="/garantias"
+          className="cc-month__btn"
+          aria-label="Voltar"
+          style={{ textDecoration: "none", minWidth: 40, minHeight: 40 }}
+        >
+          <BackChevronIcon />
+        </Link>
+        <span className="title">{title}</span>
+        <span style={{ width: 40 }} aria-hidden="true" />
+      </header>
+    );
+  }
 
   return (
     <header className="cc-mtop">

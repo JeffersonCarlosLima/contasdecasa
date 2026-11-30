@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireMember } from "@/lib/session";
 import { listFamily } from "@/lib/family-queries";
 import { DadosCard } from "./_components/DadosCard";
@@ -27,6 +28,17 @@ export default async function ContaPage() {
       <div className="cc-wrap" style={{ maxWidth: 640 }}>
         <h1 className="heading">Minha conta</h1>
         <DadosCard name={member.displayName || user.name || ""} email={user.email || ""} />
+        <section className="cc-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <h2 className="title">Garantias</h2>
+          <p className="body cc-muted" style={{ margin: 0 }}>
+            Guarde as notas fiscais dos produtos na garantia e veja quando vencem.
+          </p>
+          <div>
+            <Link href="/garantias" className="cc-btn cc-btn--secondary" style={{ textDecoration: "none" }}>
+              Abrir garantias
+            </Link>
+          </div>
+        </section>
         <SenhaCard />
         <AparenciaCard />
         <SairCard />
