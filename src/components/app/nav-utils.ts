@@ -27,6 +27,11 @@ export function isEditExpenseRoute(pathname: string): boolean {
   return isExpenseFormRoute(cleanPath) && cleanPath !== "/despesas/nova";
 }
 
+export function isWarrantyFormRoute(pathname: string): boolean {
+  const cleanPath = sanitizePath(pathname);
+  return cleanPath.startsWith("/garantias/") && cleanPath !== "/garantias";
+}
+
 export function getMobileHeaderTitle(pathname: string): string {
   const cleanPath = sanitizePath(pathname);
 
@@ -38,6 +43,15 @@ export function getMobileHeaderTitle(pathname: string): string {
   }
   if (cleanPath === "/despesas" || cleanPath.startsWith("/despesas/")) {
     return "Despesas";
+  }
+  if (cleanPath === "/garantias/nova") {
+    return "Adicionar nota";
+  }
+  if (isWarrantyFormRoute(cleanPath)) {
+    return "Editar nota";
+  }
+  if (cleanPath === "/garantias") {
+    return "Garantias";
   }
   if (cleanPath === "/importar" || cleanPath.startsWith("/importar/")) {
     return "Importar extrato";

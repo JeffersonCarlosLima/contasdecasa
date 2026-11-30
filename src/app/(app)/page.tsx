@@ -1,6 +1,7 @@
 import { requireMember } from "@/lib/session";
 import { parseMonthParam } from "@/lib/dates";
 import { getDashboard } from "@/lib/dashboard-queries";
+import { listExpiringWarranties } from "@/lib/warranty-queries";
 import { DashboardHeader } from "./_dashboard/DashboardHeader";
 import { DashboardFilters } from "./_dashboard/DashboardFilters";
 import { DashboardKpis } from "./_dashboard/DashboardKpis";
@@ -8,6 +9,7 @@ import { DashboardBudget } from "./_dashboard/DashboardBudget";
 import { DashboardGrid2 } from "./_dashboard/DashboardGrid2";
 import { DashboardUpcoming } from "./_dashboard/DashboardUpcoming";
 import { DashboardEmpty } from "./_dashboard/DashboardEmpty";
+import { DashboardWarranties } from "./_dashboard/DashboardWarranties";
 
 interface PageProps {
   searchParams: Promise<{
@@ -23,7 +25,10 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   const month = parseMonthParam(mes);
   const memberId = membro && membro.trim() ? membro.trim() : undefined;
 
-  const data = await getDashboard(sessionMember.familyId, month, memberId);
+  const [data, warranties] = await Promise.all([
+    getDashboard(sessionMember.familyId, month, memberId),
+    listExpiringWarranties(sessionMember.familyId, 3),
+  ]);
 
   return (
     <main className="cc-main">
@@ -71,6 +76,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
             <DashboardUpcoming upcoming={data.upcoming} />
           </>
         )}
+
+        {/* 7. Garantias a vencer */}
+        <DashboardWarranties items={warranties.items} total={warranties.total} />
       </div>
     </main>
   );
