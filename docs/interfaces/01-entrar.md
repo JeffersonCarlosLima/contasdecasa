@@ -18,6 +18,7 @@ Protótipo: `docs/design/telas/Login.dc.html`. Sem menu lateral nem barra inferi
    (em Criar conta: título "Crie sua conta" e apoio correspondente, mesmo tamanho).
 3. Campos: **Email** (`placeholder="voce@email.com"`, `autocomplete=email`) e **Senha**
    (`placeholder="Sua senha"`, `autocomplete=current-password`; no cadastro `new-password`, mais **Seu nome**).
+3a. Dentro do campo **Senha**, botão de texto **Mostrar/Ocultar** (44px de alvo, `aria-pressed`); no cadastro, dica abaixo do campo: "Use pelo menos 8 caracteres." (aprovado pelo Jefferson em 2026-12-02).
 4. Linha: checkbox **"Manter conectado"** (marcado) · link **"Esqueci a senha"** *(link visível, mas a
    recuperação de senha está fora do MVP — ver `docs/specs/06-decisoes.md`; leva a aviso "Em breve")*.
 5. Botão primário largura total, altura 46px: **"Entrar"** (cadastro: "Criar conta").

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
@@ -86,6 +86,15 @@ import {
 } from "./actions";
 
 describe("importar actions", () => {
+  // Os dados do teste são de novembro de 2026: fixa a data para não depender do dia em que roda.
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-06T12:00:00Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
   const famId = "a0000000-0000-4000-8000-000000000001";
   const memberId = "b0000000-0000-4000-8000-000000000001";
   const otherMemberId = "b0000000-0000-4000-8000-000000000002";

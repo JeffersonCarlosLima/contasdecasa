@@ -44,7 +44,7 @@
 .cc-table { width:100%; border-collapse:collapse; min-width:760px; }
 .cc-table th { text-align:left; font:500 13px/18px var(--font-sans); color:var(--ink-muted); background:var(--surface-sunken); padding:var(--space-3) var(--space-4); }
 .cc-table td { padding:var(--space-3) var(--space-4); border-top:1px solid var(--line); font:400 15px/22px var(--font-sans); vertical-align:middle; }
-.cc-table--despesas { table-layout:fixed; min-width:820px; }
+.cc-table--despesas { table-layout:fixed; min-width:780px; }
 .cc-table--despesas th, .cc-table--despesas td { padding-left:var(--space-2); padding-right:var(--space-2); }
 .cc-table--despesas th:first-child, .cc-table--despesas td:first-child { padding-left:var(--space-4); }
 .cc-table--despesas td { overflow-wrap:anywhere; }
@@ -104,3 +104,6 @@
        (min-width: 761px) and (pointer: fine) {
   .cc-only-sm { display:none !important; }
 }
+
+/* Status + ação na mesma coluna: a ação fica ao lado do selo e quebra para baixo se faltar espaço */
+.cc-status-cell { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-1) var(--space-2); }

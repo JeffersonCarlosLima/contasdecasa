@@ -14,7 +14,7 @@ Link "← Despesas" (`label`) e `heading` **"Lançar despesa"**.
    - **Descrição** (largura total; texto).
    - **Valor** (`MoneyInput` com prefixo R$, `inputmode=decimal`; hint **"Valor de cada parcela."**).
    - **Vencimento** (`type=date`).
-2. Fieldset **Tipo de despesa**: chips de categoria (ponto `chart-*` + nome, um selecionado) + chip-link
+2. Fieldset **Tipo de despesa**: chips de categoria (ponto `chart-*` + nome, um selecionado por vez; **nenhum vem pré-selecionado** ao lançar — erro "Selecione um tipo de despesa" se faltar; ao editar, mantém o tipo salvo) + chip-link
    **"+ Novo tipo"** (→ `/tipos`).
 3. Grade `cc-form`:
    - **De quem é a despesa** (largura total, chips com avatar): um por membro (o usuário vê "(você)") +

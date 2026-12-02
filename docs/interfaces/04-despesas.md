@@ -31,11 +31,12 @@ Uma seção por membro (todos que existem, mesmo sem despesas) + seção **Famí
 - Cabeçalho `cc-group__head`: avatar + nome (Família: "Família" + caption "dividida entre Jefferson e
   Lorrane"), à direita `cc-group__sum`: "{n} despesas · **R$ subtotal** · pago R$ … · pendente R$ …"
   (se houver atrasadas: "atrasado R$ …").
-- Sem despesas: "Nenhuma despesa em {mês}".
+- Sem despesas: "Nenhuma despesa em {mês}" (cabeçalho compacto, sem fundo, nome em `cc-muted`).
 - **Desktop:** tabela `cc-table` (min 760px, `cc-tablebox`) com colunas **Descrição · Tipo · Vencimento ·
   Parcela · Lançado por · Valor (direita, `num`) · Status**. Descrição em negrito + caption (observação;
   "Pago por {nome} em 05/11"). Tipo = ponto `chart-*` + nome. Vencimento `dd/mm`. Parcela: "—",
-  "Recorrente" ou "7 de 8". Ação **Marcar como paga** (botão ghost sm) na linha.
+  "Recorrente" ou "7 de 8". Ação **Marcar como paga** (botão ghost sm) fica na mesma célula do selo de Status (sem coluna própria; quebra para baixo se faltar espaço).
+  Todas as tabelas dos grupos usam as mesmas larguras de coluna (`colgroup`, `table-layout: fixed`) e o cabeçalho aparece uma vez, no primeiro grupo com despesas; texto longo da descrição/observação trunca com reticências (valor completo em `/despesas/[id]`). Aprovado pelo Jefferson em 2026-12-02.
 - **Celular:** `cc-list` com `ExpenseRow` (ícone-ponto, título, meta "vence 10/11 · Cartões" /
   "venceu 03/11 · 7 de 8" / "pago por Jefferson · 05/11", valor, badge); marcar como paga por deslizar.
   Cabeçalho do grupo mostra só o subtotal (Família: "· pago R$ …").

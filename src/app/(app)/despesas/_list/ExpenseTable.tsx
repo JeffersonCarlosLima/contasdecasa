@@ -18,8 +18,7 @@ function Cols({ withOwner = false }: { withOwner?: boolean }) {
       <col style={{ width: 80 }} />
       <col style={{ width: 96 }} />
       <col style={{ width: 108 }} />
-      <col style={{ width: 96 }} />
-      <col style={{ width: 120 }} />
+      <col style={{ width: 210 }} />
     </colgroup>
   );
 }
@@ -81,7 +80,6 @@ export function ExpenseTable({
                 <th>Lançado por</th>
                 <th style={{ textAlign: "right" }}>Valor</th>
                 <th>Status</th>
-                <th>Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -160,15 +158,15 @@ export function ExpenseTable({
                     </td>
                     <td className="num">{formatBRL(item.amountCents)}</td>
                     <td>
-                      <StatusBadge status={badgeStatus} />
-                    </td>
-                    <td>
-                      <ExpenseRowAction
+<div className="cc-status-cell">
+<StatusBadge status={badgeStatus} />
+<ExpenseRowAction
                         id={item.id}
                         isPaid={item.status === "pago"}
                         disabled={closed}
                       />
-                    </td>
+</div>
+</td>
                   </tr>
                 );
               })}
@@ -180,6 +178,8 @@ export function ExpenseTable({
   }
 
   // mode === "pessoa"
+  // cabeçalho de colunas só uma vez: no primeiro grupo que tem despesas
+  const headerGroupIdx = groups.findIndex((g) => g.items.length > 0);
   return (
     <div className="cc-tablebox cc-hide-sm">
       {groups.map((group, idx) => {
@@ -190,7 +190,7 @@ export function ExpenseTable({
         return (
           <div key={group.owner?.id ?? "family"}>
             <div
-              className="cc-group__head"
+              className={`cc-group__head${hasExpenses ? "" : " cc-group__head--empty"}`}
               style={idx > 0 ? { borderTop: "1px solid var(--line)" } : {}}
             >
               <span className="cc-group__who">
@@ -232,7 +232,7 @@ export function ExpenseTable({
             {hasExpenses && (
               <table className="cc-table cc-table--despesas">
                 <Cols />
-                {idx === 0 && (
+                {idx === headerGroupIdx && (
                   <thead>
                     <tr>
                       <th>Descrição</th>
@@ -242,7 +242,6 @@ export function ExpenseTable({
                       <th>Lançado por</th>
                       <th style={{ textAlign: "right" }}>Valor</th>
                       <th>Status</th>
-                      <th>Ações</th>
                     </tr>
                   </thead>
                 )}
@@ -307,15 +306,15 @@ export function ExpenseTable({
                         </td>
                         <td className="num">{formatBRL(item.amountCents)}</td>
                         <td>
-                          <StatusBadge status={badgeStatus} />
-                        </td>
-                        <td>
-                          <ExpenseRowAction
+<div className="cc-status-cell">
+<StatusBadge status={badgeStatus} />
+<ExpenseRowAction
                             id={item.id}
                             isPaid={item.status === "pago"}
                             disabled={closed}
                           />
-                        </td>
+</div>
+</td>
                       </tr>
                     );
                   })}
