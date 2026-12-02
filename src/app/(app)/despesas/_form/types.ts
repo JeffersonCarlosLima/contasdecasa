@@ -47,6 +47,7 @@ export interface ExpenseInitialData {
   recurring: boolean;
   notes?: string | null;
   referenceMonth: string;
+  receipt?: { name: string; size: number; daysLeft?: number | null } | null;
 }
 
 export interface ExpenseFormProps {
@@ -61,4 +62,6 @@ export interface ExpenseFormProps {
   initialMonth?: string;
   canEdit?: boolean;
   canDelete?: boolean;
+  /** Aviso vindo de `?comprovante=erro` depois de salvar a despesa sem conseguir anexar o arquivo. */
+  receiptNotice?: boolean;
 }

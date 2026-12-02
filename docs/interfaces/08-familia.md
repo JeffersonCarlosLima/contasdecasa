@@ -37,3 +37,6 @@ pendente. Todos veem os lançamentos de todos; cada um lança as próprias despe
 Nome de exibição, papel, parentesco, cor (`person-a…d`), participa da divisão, percentual personalizado
 (visível se a regra for personalizada), **Remover membro** (`cc-btn--danger`, com confirmação dizendo que
 as despesas ficam marcadas como de ex-membro). Convite: Reenviar, Cancelar convite, Copiar link.
+
+## Celular: papéis sem rolagem lateral (2026-12-02)
+"O que cada papel pode fazer" vira um bloco por papel (nome e, abaixo, cada permissão com "Sim/Não" à direita); o Dependente mostra só a frase. No desktop continua a tabela.

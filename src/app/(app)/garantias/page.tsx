@@ -92,6 +92,9 @@ export default async function GarantiasPage({ searchParams }: PageProps) {
                         <WarrantyBadge status={w.status} />
                       </td>
                       <td>
+                        {!w.hasFile ? (
+                          <span className="caption cc-muted">Arquivo apagado</span>
+                        ) : (
                         <a
                           href={`/garantias/${w.id}/arquivo`}
                           target="_blank"
@@ -102,6 +105,7 @@ export default async function GarantiasPage({ searchParams }: PageProps) {
                         >
                           Abrir
                         </a>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -114,7 +118,7 @@ export default async function GarantiasPage({ searchParams }: PageProps) {
                 <Link
                   key={w.id}
                   href={`/garantias/${w.id}`}
-                  className="cc-expense"
+                  className="cc-expense cc-expense--noicon"
                   style={{ textDecoration: "none", color: "inherit" }}
                 >
                   <div className="cc-expense__main">

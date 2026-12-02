@@ -7,6 +7,8 @@ import { familyMembers, warranties } from "@/db/schema";
 import { isOcrEnabled, OcrError, scanDocument } from "@/lib/ocr/client";
 import { requireMember } from "@/lib/session";
 import { saveWarrantySchema, warrantyIdSchema } from "@/lib/validators/garantias";
+import { warrantyFileDeleteOn } from "@/lib/receipt-retention";
+import { todayISO } from "@/lib/dates";
 import { addMonths } from "@/lib/warranty/dates";
 import { extractInvoice, type ExtractedInvoice } from "@/lib/warranty/extract";
 import { MAX_WARRANTY_FILE_BYTES, sniffFile } from "@/lib/warranty/file-type";
@@ -132,6 +134,8 @@ export async function saveWarranty(formData: FormData): Promise<SaveResult> {
     invoiceNumber: input.invoiceNumber ?? null,
     notes: input.notes ?? null,
     ownerMemberId,
+    // Quando o arquivo é apagado: fim da garantia, com ao menos 15 dias de aviso.
+    fileDeleteOn: warrantyFileDeleteOn(expiresOn, todayISO()),
   };
 
   try {
@@ -189,7 +193,7 @@ export async function saveWarranty(formData: FormData): Promise<SaveResult> {
       if (newKey) await removeWarrantyFile(session.familyId, newKey);
       throw err;
     }
-    if (newKey) await removeWarrantyFile(session.familyId, existing.fileKey);
+    if (newKey && existing.fileKey) await removeWarrantyFile(session.familyId, existing.fileKey);
     revalidatePath("/garantias");
     revalidatePath(`/garantias/${input.id}`);
     revalidatePath("/");
@@ -214,7 +218,7 @@ export async function deleteWarranty(input: { id: string }): Promise<DeleteResul
   }
   try {
     await db.delete(warranties).where(and(eq(warranties.id, existing.id), eq(warranties.familyId, session.familyId)));
-    await removeWarrantyFile(session.familyId, existing.fileKey);
+    if (existing.fileKey) await removeWarrantyFile(session.familyId, existing.fileKey);
   } catch {
     return { ok: false, error: "Não foi possível excluir a nota. Tente de novo." };
   }
@@ -238,6 +242,9 @@ export async function rescanWarranty(input: { id: string }): Promise<ScanResult>
     .where(and(eq(warranties.id, parsed.data.id), eq(warranties.familyId, session.familyId), isNull(warranties.deletedAt)))
     .limit(1);
   if (!row) return { ok: false, error: "Nota não encontrada." };
+  if (!row.fileKey) {
+    return { ok: false, error: "O arquivo desta nota já foi apagado. Envie o arquivo de novo para reler." };
+  }
   try {
     const doc = await scanDocument(await readWarrantyFile(session.familyId, row.fileKey));
     if (doc.lines.length === 0) return { ok: false, error: "Não encontramos texto na nota. Preencha à mão." };

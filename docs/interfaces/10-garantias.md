@@ -35,3 +35,7 @@ Card "Garantias a vencer" ao final da página: até 3 garantias que vencem em 90
 
 ## `/conta`
 Card "Garantias" com o botão "Abrir garantias".
+
+## Arquivo apagado (2026-12-02)
+O arquivo da nota é apagado quando a garantia termina (com ao menos 15 dias de aviso pelo sino); o registro fica. Na lista, a coluna Nota
+mostra "Arquivo apagado" no lugar de "Abrir". Regras completas em `11-avisos.md`.

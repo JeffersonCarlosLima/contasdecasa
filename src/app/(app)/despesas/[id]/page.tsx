@@ -6,6 +6,7 @@ import { families } from "@/db/schema";
 import { listCategories, listPaymentMethods } from "@/lib/catalog-queries";
 import { getExpense } from "@/lib/expense-queries";
 import { listFamily } from "@/lib/family-queries";
+import { receiptDaysLeft } from "@/lib/receipt-retention";
 import { requireMember } from "@/lib/session";
 import { listCardItems } from "@/lib/card-items/queries";
 import { ExpenseForm } from "../_form/ExpenseForm";
@@ -17,10 +18,12 @@ export const metadata: Metadata = {
 
 interface EditDespesaPageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ comprovante?: string }>;
 }
 
-export default async function EditDespesaPage({ params }: EditDespesaPageProps) {
+export default async function EditDespesaPage({ params, searchParams }: EditDespesaPageProps) {
   const { id } = await params;
+  const { comprovante } = await searchParams;
   const { member, familyId } = await requireMember();
 
   const [expense, categories, paymentMethods, familyData, [familyRow]] = await Promise.all([
@@ -113,7 +116,15 @@ export default async function EditDespesaPage({ params }: EditDespesaPageProps) 
             recurring: expense.recurring,
             notes: expense.notes,
             referenceMonth: expense.referenceMonth,
+            receipt: expense.receipt
+              ? {
+                  name: expense.receipt.name,
+                  size: expense.receipt.size,
+                  daysLeft: expense.receipt.uploadedAt ? receiptDaysLeft(expense.receipt.uploadedAt, new Date()) : null,
+                }
+              : null,
           }}
+          receiptNotice={comprovante === "erro"}
           canEdit={canEdit}
           canDelete={canDelete}
         />

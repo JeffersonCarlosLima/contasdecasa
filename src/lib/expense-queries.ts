@@ -38,6 +38,8 @@ export interface ExpenseItem {
   } | null;
   recurring: boolean;
   notes: string | null;
+  /** Comprovante de pagamento anexado, se houver. */
+  receipt?: { name: string; mime: string; size: number; uploadedAt: Date | null } | null;
   referenceMonth: string;
 }
 
@@ -349,6 +351,15 @@ export async function getExpense(familyId: string, id: string): Promise<ExpenseI
     installment,
     recurring: Boolean(row.expense.recurringId),
     notes: row.expense.notes,
+    receipt:
+      row.expense.receiptKey && row.expense.receiptName && row.expense.receiptMime
+        ? {
+            name: row.expense.receiptName,
+            mime: row.expense.receiptMime,
+            size: row.expense.receiptSize ?? 0,
+            uploadedAt: row.expense.receiptUploadedAt,
+          }
+        : null,
     referenceMonth: row.expense.referenceMonth,
   };
 }
