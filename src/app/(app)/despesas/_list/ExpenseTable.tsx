@@ -8,6 +8,22 @@ import { formatBRL } from "@/lib/money";
 import { ExpenseRowAction } from "./ExpenseRowAction";
 import type { ExpenseGroup, ExpenseItem, ViewMode } from "./types";
 
+function Cols({ withOwner = false }: { withOwner?: boolean }) {
+  return (
+    <colgroup>
+      {withOwner && <col style={{ width: 56 }} />}
+      <col />
+      <col style={{ width: 120 }} />
+      <col style={{ width: 84 }} />
+      <col style={{ width: 80 }} />
+      <col style={{ width: 96 }} />
+      <col style={{ width: 108 }} />
+      <col style={{ width: 96 }} />
+      <col style={{ width: 120 }} />
+    </colgroup>
+  );
+}
+
 export interface ExpenseTableProps {
   mode: ViewMode;
   items: ExpenseItem[];
@@ -53,7 +69,8 @@ export function ExpenseTable({
             Nenhuma despesa encontrada.
           </div>
         ) : (
-          <table className="cc-table">
+          <table className="cc-table cc-table--despesas">
+            <Cols withOwner />
             <thead>
               <tr>
                 <th>Dono</th>
@@ -107,9 +124,9 @@ export function ExpenseTable({
                       )}
                     </td>
                     <td>
-                      <b>{item.description}</b>
+                      <b className="cc-cell-text">{item.description}</b>
                       {item.notes ? (
-                        <div className="caption cc-muted">{item.notes}</div>
+                        <div className="caption cc-muted cc-cell-text">{item.notes}</div>
                       ) : item.paidAt ? (
                         <div className="caption cc-muted">
                           Pago por {item.paidBy?.displayName ?? "alguém"} em{" "}
@@ -213,7 +230,8 @@ export function ExpenseTable({
             </div>
 
             {hasExpenses && (
-              <table className="cc-table">
+              <table className="cc-table cc-table--despesas">
+                <Cols />
                 {idx === 0 && (
                   <thead>
                     <tr>
@@ -253,9 +271,9 @@ export function ExpenseTable({
                         aria-label={`Ver detalhes da despesa ${item.description}`}
                       >
                         <td>
-                          <b>{item.description}</b>
+                          <b className="cc-cell-text">{item.description}</b>
                           {item.notes ? (
-                            <div className="caption cc-muted">{item.notes}</div>
+                            <div className="caption cc-muted cc-cell-text">{item.notes}</div>
                           ) : item.paidAt ? (
                             <div className="caption cc-muted">
                               Pago por {item.paidBy?.displayName ?? "alguém"} em{" "}
