@@ -58,3 +58,16 @@ fora dele, como uma lista agrupada do iOS; no **desktop** continua um único car
 - Erro de valor: "Informe um valor maior que zero."
 - Membro comum só edita as próprias e as da Família; admin/dono editam todas.
 - **Formas de pagamento e sugestão de fatura**: apenas formas ativas são listadas no formulário. Se a forma escolhida for um cartão com dia de fechamento e dia de vencimento, o sistema sugere o mês e o vencimento da despesa aplicando a regra da fatura a partir da data de hoje: compra com dia ≤ fechamento entra na fatura que fecha no mesmo mês, dia > fechamento na do mês seguinte; vencimento no mesmo mês do fechamento se vencimento > fechamento, senão no mês seguinte; dia inexistente ajustado ao último dia do mês; o mês da despesa (`reference_month`) é o mês do vencimento (ver detalhes e exemplos em `docs/specs/02-regras-calculo.md`). No formulário isso é apenas uma sugestão inicial e o usuário tem total liberdade para manter ou alterar os valores sugeridos. Cartão sem dias configurados mantém o comportamento padrão.
+
+## Itens da fatura do cartão (`/despesas/[id]`, só edição de despesa com forma tipo cartão)
+
+> Layout novo, **aguardando aprovação do Jefferson** (aprovado só como proposta de funcionamento).
+
+Abaixo do formulário aparece o cartão **"Itens da fatura"** quando a forma de pagamento da despesa é do tipo cartão. Os itens ficam ligados à despesa (`expense_items`) e **não são despesas**: dashboard, fechamento e divisão contam só o total da fatura.
+
+- **Cabeçalho:** título "Itens da fatura"; linha de conferência: `Itens R$ X de R$ Y · confere` / `· faltam R$ Z` / `· passam R$ Z` (só informa, nunca bloqueia); nota *"Os itens não somam de novo no mês: só o total da fatura conta."*
+- **Botões** (quem pode editar a despesa e mês aberto): secundário **Adicionar item**; primário **Importar da fatura (PDF ou foto)**.
+- **Lista:** data `dd/mm`, descrição (+ ` · 3 de 10` quando parcelado), valor, **Editar**, **Excluir**. Vazio: *"Importe a fatura ou adicione os lançamentos à mão para conferir o total."*
+- **Adicionar/Editar:** data da compra, descrição, valor (estorno em negativo), parcela opcional (N de M).
+- **Importar:** envia PDF/JPG/PNG/WebP (até 10 MB) para a Indra OCR; abre a **revisão**: cada linha com "Incluir", campos editáveis, selos **Já lançado** (igual a item existente, vem desmarcada) e **Confira** (baixa confiança). Linhas de pagamento, saldo anterior e total vêm desmarcadas. Botão **Salvar N itens**; nada é gravado antes disso. OCR fora do ar: mensagem padrão e lançamento manual.
+- **Parcelas:** "N de M" é só informativo; não gera despesas futuras.
