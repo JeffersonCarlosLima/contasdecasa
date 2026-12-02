@@ -42,12 +42,13 @@ fora dele, como uma lista agrupada do iOS; no **desktop** continua um único car
 ## Comprovante de pagamento (aprovado em 2026-12-02)
 
 - Um arquivo por despesa, **opcional**, em qualquer status. Aceita PDF, JPG, PNG ou WebP até **10 MB** (o tipo é checado pelo conteúdo no servidor). No celular, o seletor do sistema oferece câmera e galeria.
-- Sem arquivo: botão tracejado **"Anexar comprovante"** + hint "PDF ou foto (JPG, PNG, WebP), até 10 MB. No celular, dá para tirar a foto na hora."
+- Sem arquivo: botão tracejado **"Anexar comprovante"** + hint "PDF ou foto (JPG, PNG, WebP), até 10 MB. O arquivo é apagado 60 dias depois de anexado; o registro da despesa fica."
 - Com arquivo escolhido (ainda não salvo): nome, tamanho e "será anexado ao salvar", com **Trocar** e **Remover**.
 - Despesa salva com comprovante: nome e tamanho, com **Ver** (abre o arquivo em outra aba), **Trocar** e **Remover**. A troca e a remoção só valem ao clicar em **Salvar despesa**.
 - O arquivo é gravado depois da despesa. Se a despesa for salva e o anexo falhar, a tela abre na edição da despesa com o aviso "A despesa foi salva, mas o comprovante não foi anexado. Anexe-o de novo abaixo." (evita salvar duas vezes).
 - Em despesas parceladas ou recorrentes, o comprovante vale só para a despesa editada, não para as parcelas seguintes.
 - `GET /despesas/[id]/comprovante` entrega o arquivo só a membros ativos da mesma família (`?baixar=1` força o download). Mesma regra de edição da despesa; mês fechado bloqueia anexar, trocar e remover.
+- **Prazo de 60 dias** (pedido do Jefferson em 2026-12-02): o arquivo é apagado 60 dias depois de anexado; o registro da despesa (valor, status, quem pagou, observação) continua. O hint do campo diz isso e, na edição, o cartão do comprovante mostra "· será apagado em N dias". A limpeza roda dentro do app (`src/instrumentation.ts`): 1 minuto depois da partida e a cada 6 horas; prazo ajustável por `RECEIPT_RETENTION_DAYS` (padrão 60). Vale só para comprovantes de despesas; as notas fiscais das garantias não são apagadas. Apagar é definitivo (sem lixeira).
 - Os arquivos ficam no mesmo volume das notas das garantias (`WARRANTY_FILES_DIR`, volume Docker `garantias`) — **incluir no backup**. Excluir a despesa não apaga o arquivo; trocar ou remover o comprovante, sim.
 
 ## Regras

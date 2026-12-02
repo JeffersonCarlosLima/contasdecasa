@@ -1,11 +1,12 @@
 "use client";
 
 import { useId, useState } from "react";
+import { RECEIPT_RETENTION_DAYS } from "@/lib/receipt-retention";
 import { formatBytes, isAcceptableReceipt, RECEIPT_ACCEPT, RECEIPT_ERROR } from "./receipt-utils";
 
 export interface ReceiptFieldProps {
   /** Comprovante já guardado (edição). */
-  existing: { name: string; size: number } | null;
+  existing: { name: string; size: number; daysLeft?: number | null } | null;
   /** Só existe na edição: usado no link "Ver". */
   expenseId?: string;
   file: File | null;
@@ -59,6 +60,9 @@ export function ReceiptField({
             <span className="caption cc-muted">
               {formatBytes(current.size)}
               {file ? " · será anexado ao salvar" : ""}
+              {showExisting && existing && typeof existing.daysLeft === "number"
+                ? ` · será apagado ${existing.daysLeft === 0 ? "hoje" : existing.daysLeft === 1 ? "em 1 dia" : `em ${existing.daysLeft} dias`}`
+                : ""}
             </span>
           </span>
           <span className="cc-receipt__actions">
@@ -109,7 +113,7 @@ export function ReceiptField({
           {error}
         </span>
       ) : (
-        <span className="cc-field__hint">PDF ou foto (JPG, PNG, WebP), até 10 MB. No celular, dá para tirar a foto na hora.</span>
+        <span className="cc-field__hint">PDF ou foto (JPG, PNG, WebP), até 10 MB. O arquivo é apagado {RECEIPT_RETENTION_DAYS} dias depois de anexado; o registro da despesa fica.</span>
       )}
     </div>
   );

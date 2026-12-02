@@ -69,6 +69,7 @@ export async function uploadReceipt(id: string, formData: FormData): Promise<Rec
         receiptName: value.name.slice(0, 200) || `comprovante.${kind.ext}`,
         receiptMime: kind.mime,
         receiptSize: buffer.length,
+        receiptUploadedAt: new Date(),
         updatedAt: new Date(),
       })
       .where(and(eq(expenses.id, id), eq(expenses.familyId, familyId)));
@@ -92,7 +93,7 @@ export async function removeReceipt(id: string): Promise<ReceiptResult> {
 
   await db
     .update(expenses)
-    .set({ receiptKey: null, receiptName: null, receiptMime: null, receiptSize: null, updatedAt: new Date() })
+    .set({ receiptKey: null, receiptName: null, receiptMime: null, receiptSize: null, receiptUploadedAt: null, updatedAt: new Date() })
     .where(and(eq(expenses.id, id), eq(expenses.familyId, familyId)));
   await removeWarrantyFile(familyId, existing.receiptKey).catch(() => {});
   revalidatePath("/despesas");

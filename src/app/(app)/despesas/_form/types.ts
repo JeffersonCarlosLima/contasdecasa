@@ -47,7 +47,7 @@ export interface ExpenseInitialData {
   recurring: boolean;
   notes?: string | null;
   referenceMonth: string;
-  receipt?: { name: string; size: number } | null;
+  receipt?: { name: string; size: number; daysLeft?: number | null } | null;
 }
 
 export interface ExpenseFormProps {

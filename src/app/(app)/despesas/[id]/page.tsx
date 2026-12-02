@@ -6,6 +6,7 @@ import { families } from "@/db/schema";
 import { listCategories, listPaymentMethods } from "@/lib/catalog-queries";
 import { getExpense } from "@/lib/expense-queries";
 import { listFamily } from "@/lib/family-queries";
+import { receiptDaysLeft } from "@/lib/receipt-retention";
 import { requireMember } from "@/lib/session";
 import { ExpenseForm } from "../_form/ExpenseForm";
 
@@ -109,7 +110,13 @@ export default async function EditDespesaPage({ params, searchParams }: EditDesp
             recurring: expense.recurring,
             notes: expense.notes,
             referenceMonth: expense.referenceMonth,
-            receipt: expense.receipt ? { name: expense.receipt.name, size: expense.receipt.size } : null,
+            receipt: expense.receipt
+              ? {
+                  name: expense.receipt.name,
+                  size: expense.receipt.size,
+                  daysLeft: expense.receipt.uploadedAt ? receiptDaysLeft(expense.receipt.uploadedAt, new Date()) : null,
+                }
+              : null,
           }}
           receiptNotice={comprovante === "erro"}
           canEdit={canEdit}

@@ -117,6 +117,8 @@ export const expenses = pgTable(
     receiptName: text("receipt_name"),
     receiptMime: text("receipt_mime"),
     receiptSize: integer("receipt_size"),
+    /** Quando o comprovante foi anexado: a retenção de 60 dias conta daqui. */
+    receiptUploadedAt: timestamp("receipt_uploaded_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
   },
