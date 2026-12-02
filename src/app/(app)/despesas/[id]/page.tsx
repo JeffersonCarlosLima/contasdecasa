@@ -15,10 +15,12 @@ export const metadata: Metadata = {
 
 interface EditDespesaPageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ comprovante?: string }>;
 }
 
-export default async function EditDespesaPage({ params }: EditDespesaPageProps) {
+export default async function EditDespesaPage({ params, searchParams }: EditDespesaPageProps) {
   const { id } = await params;
+  const { comprovante } = await searchParams;
   const { member, familyId } = await requireMember();
 
   const [expense, categories, paymentMethods, familyData, [familyRow]] = await Promise.all([
@@ -107,7 +109,9 @@ export default async function EditDespesaPage({ params }: EditDespesaPageProps) 
             recurring: expense.recurring,
             notes: expense.notes,
             referenceMonth: expense.referenceMonth,
+            receipt: expense.receipt ? { name: expense.receipt.name, size: expense.receipt.size } : null,
           }}
+          receiptNotice={comprovante === "erro"}
           canEdit={canEdit}
           canDelete={canDelete}
         />

@@ -112,6 +112,11 @@ export const expenses = pgTable(
     importBatchId: uuid("import_batch_id").references(() => importBatches.id),
     fingerprint: text("fingerprint"),
     notes: text("notes"),
+    /** Comprovante de pagamento (arquivo no volume de arquivos; chave = nome do arquivo). */
+    receiptKey: text("receipt_key"),
+    receiptName: text("receipt_name"),
+    receiptMime: text("receipt_mime"),
+    receiptSize: integer("receipt_size"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
   },

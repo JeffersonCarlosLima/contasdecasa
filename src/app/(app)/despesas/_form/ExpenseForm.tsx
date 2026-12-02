@@ -10,7 +10,9 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { cx } from "@/components/ui/cx";
 import { currentMonth, todayISO } from "@/lib/dates";
 import { deleteExpense, saveExpense } from "@/app/(app)/despesas/actions";
+import { removeReceipt, uploadReceipt } from "@/app/(app)/despesas/receipt-actions";
 import type { SaveExpenseInput } from "@/lib/validators/despesas";
+import { ReceiptField } from "./ReceiptField";
 import { ScopeModal, type ScopeActionType } from "./ScopeModal";
 import {
   filterAvailablePaymentMethods,
@@ -32,6 +34,7 @@ export function ExpenseForm({
   initialMonth,
   canEdit = true,
   canDelete = true,
+  receiptNotice,
 }: ExpenseFormProps) {
   const router = useRouter();
   const descId = useId();
@@ -85,6 +88,8 @@ export function ExpenseForm({
     Boolean(initialExpense?.recurring)
   );
   const [notes, setNotes] = useState(initialExpense?.notes ?? "");
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptRemoved, setReceiptRemoved] = useState(false);
 
   // UI / Feedback states
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -200,6 +205,27 @@ export function ExpenseForm({
           return;
         }
 
+        // Comprovante: grava depois da despesa, que é quem dá o id.
+        const savedId = typeof result.id === "string" ? result.id : initialExpense?.id;
+        if (savedId && (receiptFile || (receiptRemoved && initialExpense?.receipt))) {
+          let receiptError: string | null = null;
+          if (receiptFile) {
+            const fd = new FormData();
+            fd.append("file", receiptFile);
+            const up = await uploadReceipt(savedId, fd);
+            if (!up.ok) receiptError = up.error;
+          } else {
+            const rm = await removeReceipt(savedId);
+            if (!rm.ok) receiptError = rm.error;
+          }
+          if (receiptError) {
+            // A despesa já foi salva: vai para a edição, onde o comprovante pode ser anexado de novo,
+            // em vez de deixar o usuário salvar duas vezes.
+            router.push(`/despesas/${savedId}?comprovante=erro`);
+            return;
+          }
+        }
+
         if (submitType === "saveAndNew") {
           setSuccessMessage("Despesa lançada com sucesso! Você pode lançar outra.");
           setDescription("");
@@ -210,6 +236,8 @@ export function ExpenseForm({
           setReferenceMonthManuallyEdited(false);
           setPaymentMethodId(null);
           setNotes("");
+          setReceiptFile(null);
+          setReceiptRemoved(false);
           setIsInstallment(false);
           setIsRecurring(false);
           setErrors({});
@@ -317,6 +345,22 @@ export function ExpenseForm({
         </div>
       )}
 
+      {receiptNotice && (
+        <div
+          role="alert"
+          className="cc-field__hint cc-field__hint--error"
+          style={{
+            fontSize: 14,
+            padding: "12px 16px",
+            backgroundColor: "var(--danger-soft)",
+            borderRadius: "var(--radius-md, 8px)",
+            marginBottom: "var(--space-3)",
+          }}
+        >
+          A despesa foi salva, mas o comprovante não foi anexado. Anexe-o de novo abaixo.
+        </div>
+      )}
+
       {!canEdit && (
         <div
           role="alert"
@@ -334,13 +378,15 @@ export function ExpenseForm({
       )}
 
       <form
-        className="cc-card"
-        style={{ display: "flex", flexDirection: "column", gap: 20 }}
+        className="cc-card cc-expform"
         onSubmit={(e) => {
           e.preventDefault();
           handleSaveClick("saveAndClose");
         }}
       >
+        <section className="cc-expform__section">
+        <h2 className="cc-expform__title">Despesa</h2>
+        <div className="cc-expform__group">
         <div className="cc-form">
           <label className="cc-field cc-field--full" htmlFor={descId}>
             <span className="cc-field__label">Descrição</span>
@@ -409,7 +455,12 @@ export function ExpenseForm({
             )}
           </label>
         </div>
+        </div>
+        </section>
 
+        <section className="cc-expform__section">
+        <h2 className="cc-expform__title">Classificação</h2>
+        <div className="cc-expform__group">
         <fieldset
           style={{
             border: 0,
@@ -462,7 +513,6 @@ export function ExpenseForm({
           )}
         </fieldset>
 
-        <div className="cc-form">
           <div className="cc-field cc-field--full">
             <span className="cc-field__label">De quem é a despesa</span>
             <div className="cc-filters" role="group" aria-label="Dono da despesa">
@@ -508,7 +558,13 @@ export function ExpenseForm({
                   }. Lançado por ${currentMember.displayName}.`}
             </span>
           </div>
+        </div>
+        </section>
 
+        <section className="cc-expform__section">
+        <h2 className="cc-expform__title">Pagamento</h2>
+        <div className="cc-expform__group">
+        <div className="cc-form">
           <label className="cc-field">
             <span className="cc-field__label">Forma de pagamento</span>
             <select
@@ -548,17 +604,19 @@ export function ExpenseForm({
             />
           </div>
 
+          {/* Só aparece quando a despesa está paga: menos campos inúteis na tela. */}
+          {isPaid && (
           <label className="cc-field">
-            <span className="cc-field__label">Quem pagou (quando pago)</span>
+            <span className="cc-field__label">Quem pagou</span>
             <select
               className="cc-select"
               style={{ height: 44 }}
-              disabled={!canEdit || isSubmitting || !isPaid}
+              disabled={!canEdit || isSubmitting}
               value={paidByMemberId ?? ""}
               onChange={(e) => setPaidByMemberId(e.target.value || null)}
             >
-              <option value="" disabled={isPaid}>
-                {isPaid ? "Selecione quem pagou" : "Disponível quando pago"}
+              <option value="" disabled>
+                Selecione quem pagou
               </option>
               {members.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -567,23 +625,31 @@ export function ExpenseForm({
               ))}
             </select>
           </label>
-        </div>
+          )}
 
-        <div
-          className="cc-card"
-          style={{
-            background: "var(--surface-sunken)",
-            border: 0,
-            boxShadow: "none",
-            padding: 16,
-            display: "flex",
-            flexDirection: "column",
-            gap: 12,
-          }}
-        >
+          <ReceiptField
+            existing={initialExpense?.receipt ?? null}
+            expenseId={initialExpense?.id}
+            file={receiptFile}
+            removed={receiptRemoved}
+            disabled={!canEdit || isSubmitting}
+            onPick={(f) => {
+              setReceiptFile(f);
+              setReceiptRemoved(false);
+            }}
+            onClearFile={() => setReceiptFile(null)}
+            onRemoveExisting={() => setReceiptRemoved(true)}
+          />
+        </div>
+        </div>
+        </section>
+
+        <section className="cc-expform__section">
+        <h2 className="cc-expform__title">Repetição</h2>
+        <div className="cc-expform__group">
           <label
-            className="cc-check"
-            style={{ minHeight: "40px", cursor: !canEdit ? "default" : "pointer" }}
+            className="cc-check cc-switch"
+            style={{ cursor: !canEdit ? "default" : "pointer" }}
           >
             <input
               type="checkbox"
@@ -659,8 +725,8 @@ export function ExpenseForm({
           )}
 
           <label
-            className="cc-check"
-            style={{ minHeight: "40px", cursor: !canEdit ? "default" : "pointer" }}
+            className="cc-check cc-switch"
+            style={{ cursor: !canEdit ? "default" : "pointer" }}
           >
             <input
               type="checkbox"
@@ -677,9 +743,13 @@ export function ExpenseForm({
             Repetir todo mês (despesa recorrente)
           </label>
         </div>
+        </section>
 
+        <section className="cc-expform__section">
+        <h2 className="cc-expform__title">Observação (opcional)</h2>
+        <div className="cc-expform__group">
         <label className="cc-field cc-field--full" htmlFor={notesId}>
-          <span className="cc-field__label">Observação (opcional)</span>
+          <span className="cc-field__label cc-sr-only">Observação (opcional)</span>
           <span className="cc-input">
             <input
               id={notesId}
@@ -692,12 +762,14 @@ export function ExpenseForm({
             />
           </span>
         </label>
+        </div>
+        </section>
 
         <div className="cc-formfoot cc-actions--wide">
           {isEdit && canDelete && (
             <button
               type="button"
-              className="cc-btn cc-btn--danger"
+              className="cc-btn cc-btn--danger cc-hide-sm"
               style={{ marginRight: "auto", minHeight: "40px" }}
               disabled={isSubmitting}
               onClick={handleDeleteClick}
@@ -741,6 +813,19 @@ export function ExpenseForm({
               : "Lançar despesa"}
           </button>
         </div>
+
+        {/* No celular o botão de excluir sai da barra fixa (que fica só com Cancelar e Salvar) e vem por último. */}
+        {isEdit && canDelete && (
+          <button
+            type="button"
+            className="cc-btn cc-btn--danger cc-only-sm"
+            style={{ minHeight: "44px" }}
+            disabled={isSubmitting}
+            onClick={handleDeleteClick}
+          >
+            Excluir despesa
+          </button>
+        )}
       </form>
 
       <ScopeModal
