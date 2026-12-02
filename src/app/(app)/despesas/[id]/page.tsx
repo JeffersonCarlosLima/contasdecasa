@@ -7,7 +7,9 @@ import { listCategories, listPaymentMethods } from "@/lib/catalog-queries";
 import { getExpense } from "@/lib/expense-queries";
 import { listFamily } from "@/lib/family-queries";
 import { requireMember } from "@/lib/session";
+import { listCardItems } from "@/lib/card-items/queries";
 import { ExpenseForm } from "../_form/ExpenseForm";
+import { CardInvoiceItems } from "./_itens/CardInvoiceItems";
 
 export const metadata: Metadata = {
   title: "Editar despesa — Contas da Casa",
@@ -67,6 +69,10 @@ export default async function EditDespesaPage({ params }: EditDespesaPageProps) 
 
   const canDelete = canEdit;
 
+  const isCard =
+    paymentMethodsList.find((pm) => pm.id === expense.paymentMethod?.id)?.type === "cartao";
+  const cardItems = isCard ? await listCardItems(familyId, expense.id) : [];
+
   return (
     <main className="cc-main">
       <div className="cc-wrap" style={{ maxWidth: 880 }}>
@@ -111,6 +117,14 @@ export default async function EditDespesaPage({ params }: EditDespesaPageProps) 
           canEdit={canEdit}
           canDelete={canDelete}
         />
+        {isCard && (
+          <CardInvoiceItems
+            expenseId={expense.id}
+            totalCents={expense.amountCents}
+            items={cardItems}
+            canEdit={canEdit}
+          />
+        )}
       </div>
     </main>
   );
