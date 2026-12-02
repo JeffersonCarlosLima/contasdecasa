@@ -58,13 +58,17 @@ body { font-family: var(--font-sans); color: var(--ink); background: var(--surfa
 
 /* ExpenseRow */
 .cc-list { background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
-.cc-expense { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
+.cc-expense { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
 .cc-expense:first-child { border-top: 0; }
 .cc-expense__icon { width: 36px; height: 36px; border-radius: var(--radius-md); display: grid; place-items: center; background: var(--surface-sunken); }
 .cc-expense__icon span { width: 10px; height: 10px; border-radius: var(--radius-full); }
 .cc-expense__main { min-width: 0; display: flex; flex-direction: column; }
 .cc-expense__title { font: 600 15px/22px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cc-expense__meta { font: 400 12px/16px var(--font-sans); color: var(--ink-muted); display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+/* até 5 linhas; texto sem espaço (linha digitável de boleto) quebra em qualquer ponto em vez de passar por baixo do valor */
+.cc-expense__meta { font: 400 12px/16px var(--font-sans); color: var(--ink-muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; overflow-wrap: anywhere; }
+/* linha sem ícone (garantias): sem a coluna de 36px, senão o texto cai nela e vira "Gel…" */
+.cc-expense--noicon { grid-template-columns: minmax(0, 1fr) auto; }
+.cc-expense__meta .cc-avatar { vertical-align: middle; margin-right: var(--space-2); }
 .cc-expense__side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); }
 .cc-expense__action { display: flex; justify-content: flex-end; align-items: center; }
 .cc-expense__value { font: 600 17px/24px var(--font-display); font-variant-numeric: tabular-nums; }

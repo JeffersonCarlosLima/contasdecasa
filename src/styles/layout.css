@@ -24,13 +24,19 @@
 .cc-top__titles { display:flex; flex-direction:column; gap:var(--space-2); }
 .cc-actions { display:flex; flex-wrap:wrap; gap:var(--space-3); align-items:center; }
 .cc-grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap:var(--space-5); }
-.cc-card__head { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); margin-bottom:var(--space-4); }
+.cc-card__head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--space-1) var(--space-3); margin-bottom:var(--space-4); }
 .cc-bottom { display:none; }
 .cc-mtop { display:none; }
 .cc-avatar--lg { width:32px; height:32px; font-size:13px; }
 .cc-family-switch { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2) var(--space-3); border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface); }
 .cc-person-row { display:grid; grid-template-columns:minmax(130px, 180px) 1fr auto; align-items:center; gap:var(--space-3); padding:var(--space-2) 0; }
-@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) { .cc-person-row { grid-template-columns:1fr auto; } .cc-person-row .cc-cat__track { grid-column:1 / -1; order:3; } }
+/* celular: nome à esquerda e total à direita na 1ª linha; o detalhe ("próprias + família · pagou") ocupa a linha de baixo */
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .cc-person-row { grid-template-columns:minmax(0, 1fr) auto; row-gap:var(--space-1); padding:var(--space-3) 0; }
+  .cc-person-row > :nth-child(1) { grid-column:1; grid-row:1; min-width:0; }
+  .cc-person-row > :nth-child(2) { grid-column:1 / -1; grid-row:2; overflow-wrap:anywhere; }
+  .cc-person-row > :nth-child(3) { grid-column:2; grid-row:1; text-align:right; }
+}
 
 /* barras por categoria */
 .cc-cat { display:grid; grid-template-columns:minmax(110px, 160px) 1fr auto; align-items:center; gap:var(--space-3); padding:var(--space-2) 0; }
@@ -93,7 +99,9 @@
   .cc-bottom a[aria-current="page"] { color:var(--brand-ink); font-weight:600; }
   .cc-bottom svg { width:22px; height:22px; }
   .cc-bottom .cc-fab { width:52px; height:52px; min-width:0; border-radius:var(--radius-full); background:var(--brand); color:var(--on-brand); justify-content:center; margin-top:-22px; box-shadow:var(--shadow-pop); }
-  .cc-seg button { min-height:40px; }
+  /* controle segmentado: ocupa a largura toda, colunas iguais e texto que quebra em vez de empilhar os botões */
+  .cc-seg { display:flex; flex-wrap:nowrap; width:100%; box-sizing:border-box; }
+  .cc-seg button { flex:1 1 0; min-width:0; min-height:40px; height:auto; padding:var(--space-2); white-space:normal; line-height:18px; text-align:center; overflow-wrap:anywhere; }
   .cc-btn--sm { min-height:40px; }
   .cc-month__btn { width:44px; height:44px; min-width:44px; min-height:44px; }
   .cc-chip { min-height:40px; }
@@ -165,3 +173,12 @@
 .cc-notice__actions { display:flex; gap:var(--space-2); flex:none; }
 @media (max-width: 760px) { .cc-notice { flex-direction:column; align-items:stretch; } .cc-notice__actions .cc-btn { flex:1 1 0; justify-content:center; } }
 .cc-side__head .cc-logo { white-space:nowrap; font-size:20px; line-height:24px; padding-right:0; }
+
+/* papéis (Família) no celular: blocos em vez de tabela com rolagem lateral */
+.cc-roles { display:flex; flex-direction:column; }
+.cc-roles__item { display:flex; flex-direction:column; gap:var(--space-2); padding:var(--space-3) 0; border-top:1px solid var(--line); }
+.cc-roles__item:first-child { border-top:0; padding-top:0; }
+.cc-roles__item h3 { margin:0; }
+.cc-roles__list { margin:0; display:flex; flex-direction:column; gap:var(--space-1); }
+.cc-roles__row { display:flex; justify-content:space-between; align-items:baseline; gap:var(--space-3); }
+.cc-roles__row dd { margin:0; font:500 15px/22px var(--font-sans); text-align:right; }

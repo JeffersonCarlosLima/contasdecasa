@@ -1,118 +1,66 @@
-"use client";
+const COLUMNS = ["Lançar e editar as próprias", "Editar as dos outros", "Membros, mês e cadastros"] as const;
 
-import { useCallback, useEffect, useRef, useState } from "react";
+const ROLES: { name: string; cells: [string, string, string] }[] = [
+  { name: "Dono", cells: ["Sim", "Sim", "Sim, e pode excluir a família"] },
+  { name: "Admin", cells: ["Sim", "Sim", "Sim"] },
+  { name: "Membro", cells: ["Sim", "Não", "Não"] },
+];
+
+const DEPENDENT_TEXT = "Sem login; dono e admin lançam por ele";
 
 export function RoleTable() {
-  const tableboxRef = useRef<HTMLDivElement>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(true);
-
-  const updateScrollIndicators = useCallback(() => {
-    const el = tableboxRef.current;
-    if (!el) return;
-    const { scrollLeft, scrollWidth, clientWidth } = el;
-    setCanScrollLeft(scrollLeft > 4);
-    setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 4);
-  }, []);
-
-  useEffect(() => {
-    updateScrollIndicators();
-    window.addEventListener("resize", updateScrollIndicators);
-    return () => window.removeEventListener("resize", updateScrollIndicators);
-  }, [updateScrollIndicators]);
-
   return (
     <div className="cc-card" style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
       <h2 className="title">O que cada papel pode fazer</h2>
-      <div style={{ position: "relative" }}>
-        <div
-          ref={tableboxRef}
-          onScroll={updateScrollIndicators}
-          className="cc-tablebox"
-          tabIndex={0}
-          aria-label="Tabela de permissões por papel, rolável horizontalmente"
-          style={{ boxShadow: "none" }}
-        >
-          <table className="cc-table" style={{ minWidth: "520px" }}>
-            <thead>
-              <tr>
-                <th scope="col">Papel</th>
-                <th scope="col">Lançar e editar as próprias</th>
-                <th scope="col">Editar as dos outros</th>
-                <th scope="col">Membros, mês e cadastros</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row" style={{ fontWeight: 600 }}>Dono</th>
-                <td>Sim</td>
-                <td>Sim</td>
-                <td>Sim, e pode excluir a família</td>
-              </tr>
-              <tr>
-                <th scope="row" style={{ fontWeight: 600 }}>Admin</th>
-                <td>Sim</td>
-                <td>Sim</td>
-                <td>Sim</td>
-              </tr>
-              <tr>
-                <th scope="row" style={{ fontWeight: 600 }}>Membro</th>
-                <td>Sim</td>
-                <td>Não</td>
-                <td>Não</td>
-              </tr>
-              <tr>
-                <th scope="row" style={{ fontWeight: 600 }}>Dependente</th>
-                <td colSpan={3} className="cc-muted">
-                  Sem login; dono e admin lançam por ele
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
 
-        {/* Fade indicador na borda esquerda quando rolado */}
-        <div
-          aria-hidden="true"
-          className="cc-only-sm"
-          style={{
-            position: "absolute",
-            top: 1,
-            bottom: 1,
-            left: 1,
-            width: 28,
-            pointerEvents: "none",
-            background: "linear-gradient(to right, var(--surface-raised), transparent)",
-            borderTopLeftRadius: "var(--radius-lg)",
-            borderBottomLeftRadius: "var(--radius-lg)",
-            opacity: canScrollLeft ? 1 : 0,
-            transition: "opacity 0.2s ease-in-out",
-          }}
-        />
-
-        {/* Fade indicador na borda direita quando há mais conteúdo */}
-        <div
-          aria-hidden="true"
-          className="cc-only-sm"
-          style={{
-            position: "absolute",
-            top: 1,
-            bottom: 1,
-            right: 1,
-            width: 28,
-            pointerEvents: "none",
-            background: "linear-gradient(to left, var(--surface-raised), transparent)",
-            borderTopRightRadius: "var(--radius-lg)",
-            borderBottomRightRadius: "var(--radius-lg)",
-            opacity: canScrollRight ? 1 : 0,
-            transition: "opacity 0.2s ease-in-out",
-          }}
-        />
+      {/* Desktop: tabela */}
+      <div className="cc-tablebox cc-hide-sm" tabIndex={0} aria-label="Tabela de permissões por papel" style={{ boxShadow: "none" }}>
+        <table className="cc-table" style={{ minWidth: "520px" }}>
+          <thead>
+            <tr>
+              <th scope="col">Papel</th>
+              {COLUMNS.map((c) => (
+                <th key={c} scope="col">{c}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {ROLES.map((r) => (
+              <tr key={r.name}>
+                <th scope="row" style={{ fontWeight: 600 }}>{r.name}</th>
+                {r.cells.map((cell, i) => (
+                  <td key={i}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+            <tr>
+              <th scope="row" style={{ fontWeight: 600 }}>Dependente</th>
+              <td colSpan={3} className="cc-muted">{DEPENDENT_TEXT}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
-      <span className="caption cc-muted cc-only-sm" style={{ display: "block" }}>
-        Deslize a tabela para o lado para ver todas as colunas →
-      </span>
+      {/* Celular: um bloco por papel, sem rolagem lateral (nada fica cortado) */}
+      <div className="cc-only-sm cc-roles">
+        {ROLES.map((r) => (
+          <section key={r.name} className="cc-roles__item" aria-label={r.name}>
+            <h3 className="label">{r.name}</h3>
+            <dl className="cc-roles__list">
+              {COLUMNS.map((c, i) => (
+                <div key={c} className="cc-roles__row">
+                  <dt className="caption cc-muted">{c}</dt>
+                  <dd>{r.cells[i]}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+        <section className="cc-roles__item" aria-label="Dependente">
+          <h3 className="label">Dependente</h3>
+          <p className="body cc-muted" style={{ margin: 0 }}>{DEPENDENT_TEXT}</p>
+        </section>
+      </div>
     </div>
   );
 }

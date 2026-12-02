@@ -56,3 +56,8 @@ observação), valor e `StatusBadge`. Atrasadas primeiro, depois por vencimento.
 
 "Nenhuma despesa em {mês}. Lance a primeira ou copie as recorrentes do mês passado." com botões
 **Lançar despesa** (primário) e **Copiar recorrentes** (secundário).
+
+## Celular: nada pode ficar cortado (2026-12-02)
+- Linha de despesa (`cc-expense`, em "Próximos vencimentos" e nas listas): o texto de apoio mostra até 5 linhas e quebra em qualquer ponto, para a linha digitável do boleto aparecer inteira sem passar por baixo do valor e do status.
+- Card "Quanto cada um paga": nome e total na primeira linha; o detalhe ("próprias + família · pagou") na linha de baixo.
+- Garantias a vencer e lista de garantias: linha sem ícone usa duas colunas (texto e valor/status).

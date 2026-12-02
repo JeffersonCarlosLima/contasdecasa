@@ -118,7 +118,7 @@ export default async function GarantiasPage({ searchParams }: PageProps) {
                 <Link
                   key={w.id}
                   href={`/garantias/${w.id}`}
-                  className="cc-expense"
+                  className="cc-expense cc-expense--noicon"
                   style={{ textDecoration: "none", color: "inherit" }}
                 >
                   <div className="cc-expense__main">
