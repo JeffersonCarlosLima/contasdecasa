@@ -20,8 +20,11 @@ export interface WarrantyItem {
   status: WarrantyStatus;
   owner: { id: string; displayName: string; color: string } | null;
   createdByMemberId: string;
-  fileName: string;
-  fileMime: string;
+  /** Nulos quando o arquivo já foi apagado (garantia vencida). */
+  fileName: string | null;
+  fileMime: string | null;
+  hasFile: boolean;
+  fileDeleteOn: string | null;
   ocrUsed: boolean;
 }
 
@@ -38,6 +41,8 @@ const columns = {
   createdByMemberId: warranties.createdByMemberId,
   fileName: warranties.fileName,
   fileMime: warranties.fileMime,
+  fileKey: warranties.fileKey,
+  fileDeleteOn: warranties.fileDeleteOn,
   ocrUsed: warranties.ocrUsed,
   ownerId: familyMembers.id,
   ownerName: familyMembers.displayName,
@@ -47,7 +52,7 @@ const columns = {
 type Row = Pick<
   typeof warranties.$inferSelect,
   | "id" | "product" | "store" | "purchaseDate" | "amountCents" | "warrantyMonths" | "expiresOn"
-  | "invoiceNumber" | "notes" | "createdByMemberId" | "fileName" | "fileMime" | "ocrUsed"
+  | "invoiceNumber" | "notes" | "createdByMemberId" | "fileName" | "fileMime" | "fileKey" | "fileDeleteOn" | "ocrUsed"
 > & { ownerId: string | null; ownerName: string | null; ownerColor: string | null };
 
 function toItem(r: Row, today: string): WarrantyItem {
@@ -66,6 +71,8 @@ function toItem(r: Row, today: string): WarrantyItem {
     createdByMemberId: r.createdByMemberId,
     fileName: r.fileName,
     fileMime: r.fileMime,
+    hasFile: r.fileKey !== null,
+    fileDeleteOn: r.fileDeleteOn,
     ocrUsed: r.ocrUsed,
   };
 }
@@ -98,10 +105,10 @@ export async function listWarranties(
   return items.filter((i) => (want === "vigente" ? i.status !== "vencida" : i.status === want));
 }
 
-export async function getWarranty(familyId: string, id: string): Promise<(WarrantyItem & { fileKey: string }) | null> {
+export async function getWarranty(familyId: string, id: string): Promise<(WarrantyItem & { fileKey: string | null }) | null> {
   const today = todayISO();
   const [row] = await db
-    .select({ ...columns, fileKey: warranties.fileKey })
+    .select(columns)
     .from(warranties)
     .leftJoin(familyMembers, eq(warranties.ownerMemberId, familyMembers.id))
     .where(and(eq(warranties.familyId, familyId), eq(warranties.id, id), isNull(warranties.deletedAt)))

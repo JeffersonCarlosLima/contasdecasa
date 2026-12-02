@@ -25,6 +25,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
   const warranty = await getWarranty(member.familyId, id);
   if (!warranty) return new NextResponse("Não encontrado", { status: 404 });
+  if (!warranty.fileKey || !warranty.fileMime || !warranty.fileName) {
+    return new NextResponse("O arquivo desta nota já foi apagado.", { status: 404 });
+  }
 
   let data: Buffer;
   try {

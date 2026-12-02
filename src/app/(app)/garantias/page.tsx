@@ -92,6 +92,9 @@ export default async function GarantiasPage({ searchParams }: PageProps) {
                         <WarrantyBadge status={w.status} />
                       </td>
                       <td>
+                        {!w.hasFile ? (
+                          <span className="caption cc-muted">Arquivo apagado</span>
+                        ) : (
                         <a
                           href={`/garantias/${w.id}/arquivo`}
                           target="_blank"
@@ -102,6 +105,7 @@ export default async function GarantiasPage({ searchParams }: PageProps) {
                         >
                           Abrir
                         </a>
+                        )}
                       </td>
                     </tr>
                   ))}

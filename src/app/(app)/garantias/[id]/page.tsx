@@ -38,6 +38,7 @@ export default async function GarantiaPage({ params }: { params: Promise<{ id: s
             ownerMemberId: warranty.owner?.id ?? null,
             fileName: warranty.fileName,
             fileMime: warranty.fileMime,
+            fileDeleteOn: warranty.fileDeleteOn,
           }}
           members={familyData.members
             .filter((m) => m.status === "ativo")

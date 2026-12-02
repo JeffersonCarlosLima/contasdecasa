@@ -13,3 +13,30 @@ export function receiptDaysLeft(uploadedAt: Date, now: Date, retentionDays = REC
   const left = Math.ceil((uploadedAt.getTime() + retentionDays * DAY_MS - now.getTime()) / DAY_MS);
   return Math.max(0, left);
 }
+
+/** Quantos dias antes de apagar um arquivo o app já avisa (sino de avisos). */
+export const FILE_NOTICE_DAYS = 15;
+
+function toUtc(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  return Date.UTC(y!, m! - 1, d!);
+}
+
+/** Soma dias a uma data YYYY-MM-DD. */
+export function addDaysISO(iso: string, days: number): string {
+  return new Date(toUtc(iso) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Dias entre hoje e uma data YYYY-MM-DD (negativo se já passou). */
+export function daysUntilISO(iso: string, today: string): number {
+  return Math.round((toUtc(iso) - toUtc(today)) / DAY_MS);
+}
+
+/**
+ * Dia em que o arquivo da nota de garantia é apagado: quando a garantia termina, mas nunca antes de
+ * {@link FILE_NOTICE_DAYS} dias a partir de hoje, para sempre dar tempo de baixar.
+ */
+export function warrantyFileDeleteOn(expiresOn: string, today: string): string {
+  const earliest = addDaysISO(today, FILE_NOTICE_DAYS);
+  return expiresOn > earliest ? expiresOn : earliest;
+}

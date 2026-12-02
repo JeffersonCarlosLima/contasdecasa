@@ -65,6 +65,7 @@ Na tela "Lançar despesa" não há barra inferior; o cabeçalho tem botão "Volt
 | Tipos e formas | `/tipos` | [07-tipos-de-despesa.md](07-tipos-de-despesa.md) | `Categorias.dc.html` |
 | Família e membros | `/familia` | [08-familia.md](08-familia.md) | `Familia.dc.html` |
 | Garantias (notas fiscais) | `/garantias`, `/garantias/nova`, `/garantias/[id]` | [10-garantias.md](10-garantias.md) | Sem protótipo (layout aprovado por Jefferson em 2026-11-30) |
+| Avisos de arquivos (sino) | `/avisos` | [11-avisos.md](11-avisos.md) | Sem protótipo (aprovado por Jefferson em 2026-12-02) |
 | Importação de extratos | `/importar`, `/importar/[id]`, `/importar/[id]/confirmar`, `/importar/historico` | [09-telas-sem-prototipo.md](09-telas-sem-prototipo.md) | Sem protótipo |
 
 Telas sem protótipo (`/convite/[token]`, `/conta`, `/importar` e sub-rotas): seguir a mesma casca, componentes e textos descritos em [09-telas-sem-prototipo.md](09-telas-sem-prototipo.md).

@@ -71,6 +71,13 @@
       "when": 1796244104281,
       "tag": "0009_numerous_inhumans",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796244212375,
+      "tag": "0010_even_masque",
+      "breakpoints": true
     }
   ]
 }

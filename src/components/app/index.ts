@@ -4,3 +4,4 @@ export * from "./MobileHeader";
 export * from "./MobileBottomBar";
 export * from "./nav-utils";
 export * from "./icons";
+export * from "./NoticeBell";

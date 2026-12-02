@@ -36,10 +36,13 @@ export const warranties = pgTable(
       .notNull()
       .references(() => familyMembers.id),
     /** Nome do arquivo em disco (uuid + extensão), dentro da pasta da família. */
-    fileKey: text("file_key").notNull(),
-    fileName: text("file_name").notNull(),
-    fileMime: text("file_mime").notNull(),
-    fileSize: integer("file_size").notNull(),
+    /** Nulos = o arquivo já foi apagado (garantia vencida); o registro da nota continua. */
+    fileKey: text("file_key"),
+    fileName: text("file_name"),
+    fileMime: text("file_mime"),
+    fileSize: integer("file_size"),
+    /** Dia em que o arquivo é apagado: o fim da garantia, com ao menos 15 dias de aviso. */
+    fileDeleteOn: date("file_delete_on", { mode: "string" }),
     ocrUsed: boolean("ocr_used").notNull().default(false),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
