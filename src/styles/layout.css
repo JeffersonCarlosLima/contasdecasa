@@ -8,7 +8,7 @@
 
 /* casca do app: menu lateral no desktop, barra inferior no celular */
 .cc-app { display:flex; min-height:100vh; background:var(--surface); color:var(--ink); font-family:var(--font-sans); }
-.cc-side { width:248px; flex:none; box-sizing:border-box; padding:var(--space-5) var(--space-4); border-right:1px solid var(--line); background:var(--surface-raised); display:flex; flex-direction:column; gap:var(--space-5); }
+.cc-side { position:sticky; top:0; height:100vh; overflow-y:auto; width:248px; flex:none; box-sizing:border-box; padding:var(--space-5) var(--space-4); border-right:1px solid var(--line); background:var(--surface-raised); display:flex; flex-direction:column; gap:var(--space-5); }
 .cc-logo { font:700 22px/26px var(--font-display); letter-spacing:-0.01em; padding:0 var(--space-3); }
 .cc-nav { display:flex; flex-direction:column; gap:var(--space-1); }
 .cc-nav a { display:flex; align-items:center; gap:var(--space-3); height:42px; padding:0 var(--space-3); border-radius:var(--radius-md); color:var(--ink-muted); text-decoration:none; font:500 15px/22px var(--font-sans); }
@@ -44,6 +44,12 @@
 .cc-table { width:100%; border-collapse:collapse; min-width:760px; }
 .cc-table th { text-align:left; font:500 13px/18px var(--font-sans); color:var(--ink-muted); background:var(--surface-sunken); padding:var(--space-3) var(--space-4); }
 .cc-table td { padding:var(--space-3) var(--space-4); border-top:1px solid var(--line); font:400 15px/22px var(--font-sans); vertical-align:middle; }
+.cc-table--despesas { table-layout:fixed; min-width:780px; }
+.cc-table--despesas th, .cc-table--despesas td { padding-left:var(--space-2); padding-right:var(--space-2); }
+.cc-table--despesas th:first-child, .cc-table--despesas td:first-child { padding-left:var(--space-4); }
+.cc-table--despesas td { overflow-wrap:anywhere; }
+.cc-table--despesas td.num, .cc-table--despesas th { white-space:nowrap; }
+.cc-cell-text { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cc-table .num { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
 .cc-table th .cc-check,
 .cc-table td .cc-check { display:inline-flex; align-items:center; justify-content:center; min-width:40px; min-height:40px; margin:0; }
@@ -98,3 +104,6 @@
        (min-width: 761px) and (pointer: fine) {
   .cc-only-sm { display:none !important; }
 }
+
+/* Status + ação na mesma coluna: a ação fica ao lado do selo e quebra para baixo se faltar espaço */
+.cc-status-cell { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-1) var(--space-2); }

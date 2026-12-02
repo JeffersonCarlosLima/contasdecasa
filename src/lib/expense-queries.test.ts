@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
@@ -20,6 +20,15 @@ import { db } from "@/db";
 import { getExpense, listExpenses } from "./expense-queries";
 
 describe("expense-queries", () => {
+  // Os dados do teste são de novembro de 2026: fixa a data para não depender do dia em que roda.
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-06T12:00:00Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
   const mockFamilyMembers = [
     { id: "mem_1", displayName: "Jefferson", color: "person-a", status: "ativo" },
     { id: "mem_2", displayName: "Lorrane", color: "person-b", status: "ativo" },

@@ -31,6 +31,7 @@ export function AuthForm({ mode, inviteToken }: AuthFormProps) {
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [showForgotNotice, setShowForgotNotice] = useState(false);
 
   const RATE_LIMIT_MSG =
@@ -159,17 +160,45 @@ export function AuthForm({ mode, inviteToken }: AuthFormProps) {
         />
 
         <Field
-          id="auth-password"
           label="Senha"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Sua senha"
-          autoComplete={mode === "entrar" ? "current-password" : "new-password"}
-          aria-invalid={!!error}
-          aria-describedby={error ? "auth-error" : undefined}
-          required
-        />
+          id="auth-password"
+          hint={mode === "cadastro" ? "Use pelo menos 8 caracteres." : undefined}
+        >
+          {/* Mostrar/ocultar: ajuda a conferir a senha digitada, sobretudo no celular */}
+          <span className="cc-input">
+            <input
+              id="auth-password"
+              className="cc-input__text"
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Sua senha"
+              autoComplete={
+                mode === "entrar" ? "current-password" : "new-password"
+              }
+              aria-invalid={!!error}
+              aria-describedby={error ? "auth-error" : undefined}
+              required
+            />
+            <button
+              type="button"
+              className="label"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-pressed={showPassword}
+              style={{
+                background: "transparent",
+                border: 0,
+                minHeight: 44,
+                minWidth: 44,
+                padding: "0 12px",
+                cursor: "pointer",
+                color: "var(--brand-ink)",
+              }}
+            >
+              {showPassword ? "Ocultar" : "Mostrar"}
+            </button>
+          </span>
+        </Field>
 
         <div
           style={{

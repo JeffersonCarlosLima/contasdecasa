@@ -93,6 +93,9 @@ body { font-family: var(--font-sans); color: var(--ink); background: var(--surfa
 
 /* PersonGroup: seção de despesas de um membro */
 .cc-group__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3) var(--space-4); background: var(--surface-sunken); border-top: 1px solid var(--line); }
+/* grupo sem despesas: linha compacta, sem fundo */
+.cc-group__head--empty { background: transparent; padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.cc-group__head--empty .cc-group__who { font-weight: 500; color: var(--ink-muted); }
 .cc-group__head:first-child { border-top: 0; }
 .cc-group__who { display: flex; align-items: center; gap: var(--space-2); font: 600 15px/22px var(--font-sans); }
 .cc-group__sum { font: 400 13px/18px var(--font-sans); color: var(--ink-muted); font-variant-numeric: tabular-nums; }

@@ -8,6 +8,21 @@ import { formatBRL } from "@/lib/money";
 import { ExpenseRowAction } from "./ExpenseRowAction";
 import type { ExpenseGroup, ExpenseItem, ViewMode } from "./types";
 
+function Cols({ withOwner = false }: { withOwner?: boolean }) {
+  return (
+    <colgroup>
+      {withOwner && <col style={{ width: 56 }} />}
+      <col />
+      <col style={{ width: 120 }} />
+      <col style={{ width: 84 }} />
+      <col style={{ width: 80 }} />
+      <col style={{ width: 96 }} />
+      <col style={{ width: 108 }} />
+      <col style={{ width: 210 }} />
+    </colgroup>
+  );
+}
+
 export interface ExpenseTableProps {
   mode: ViewMode;
   items: ExpenseItem[];
@@ -53,7 +68,8 @@ export function ExpenseTable({
             Nenhuma despesa encontrada.
           </div>
         ) : (
-          <table className="cc-table">
+          <table className="cc-table cc-table--despesas">
+            <Cols withOwner />
             <thead>
               <tr>
                 <th>Dono</th>
@@ -64,7 +80,6 @@ export function ExpenseTable({
                 <th>Lançado por</th>
                 <th style={{ textAlign: "right" }}>Valor</th>
                 <th>Status</th>
-                <th>Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -107,9 +122,9 @@ export function ExpenseTable({
                       )}
                     </td>
                     <td>
-                      <b>{item.description}</b>
+                      <b className="cc-cell-text">{item.description}</b>
                       {item.notes ? (
-                        <div className="caption cc-muted">{item.notes}</div>
+                        <div className="caption cc-muted cc-cell-text">{item.notes}</div>
                       ) : item.paidAt ? (
                         <div className="caption cc-muted">
                           Pago por {item.paidBy?.displayName ?? "alguém"} em{" "}
@@ -143,15 +158,15 @@ export function ExpenseTable({
                     </td>
                     <td className="num">{formatBRL(item.amountCents)}</td>
                     <td>
-                      <StatusBadge status={badgeStatus} />
-                    </td>
-                    <td>
-                      <ExpenseRowAction
+<div className="cc-status-cell">
+<StatusBadge status={badgeStatus} />
+<ExpenseRowAction
                         id={item.id}
                         isPaid={item.status === "pago"}
                         disabled={closed}
                       />
-                    </td>
+</div>
+</td>
                   </tr>
                 );
               })}
@@ -163,6 +178,8 @@ export function ExpenseTable({
   }
 
   // mode === "pessoa"
+  // cabeçalho de colunas só uma vez: no primeiro grupo que tem despesas
+  const headerGroupIdx = groups.findIndex((g) => g.items.length > 0);
   return (
     <div className="cc-tablebox cc-hide-sm">
       {groups.map((group, idx) => {
@@ -173,7 +190,7 @@ export function ExpenseTable({
         return (
           <div key={group.owner?.id ?? "family"}>
             <div
-              className="cc-group__head"
+              className={`cc-group__head${hasExpenses ? "" : " cc-group__head--empty"}`}
               style={idx > 0 ? { borderTop: "1px solid var(--line)" } : {}}
             >
               <span className="cc-group__who">
@@ -213,8 +230,9 @@ export function ExpenseTable({
             </div>
 
             {hasExpenses && (
-              <table className="cc-table">
-                {idx === 0 && (
+              <table className="cc-table cc-table--despesas">
+                <Cols />
+                {idx === headerGroupIdx && (
                   <thead>
                     <tr>
                       <th>Descrição</th>
@@ -224,7 +242,6 @@ export function ExpenseTable({
                       <th>Lançado por</th>
                       <th style={{ textAlign: "right" }}>Valor</th>
                       <th>Status</th>
-                      <th>Ações</th>
                     </tr>
                   </thead>
                 )}
@@ -253,9 +270,9 @@ export function ExpenseTable({
                         aria-label={`Ver detalhes da despesa ${item.description}`}
                       >
                         <td>
-                          <b>{item.description}</b>
+                          <b className="cc-cell-text">{item.description}</b>
                           {item.notes ? (
-                            <div className="caption cc-muted">{item.notes}</div>
+                            <div className="caption cc-muted cc-cell-text">{item.notes}</div>
                           ) : item.paidAt ? (
                             <div className="caption cc-muted">
                               Pago por {item.paidBy?.displayName ?? "alguém"} em{" "}
@@ -289,15 +306,15 @@ export function ExpenseTable({
                         </td>
                         <td className="num">{formatBRL(item.amountCents)}</td>
                         <td>
-                          <StatusBadge status={badgeStatus} />
-                        </td>
-                        <td>
-                          <ExpenseRowAction
+<div className="cc-status-cell">
+<StatusBadge status={badgeStatus} />
+<ExpenseRowAction
                             id={item.id}
                             isPaid={item.status === "pago"}
                             disabled={closed}
                           />
-                        </td>
+</div>
+</td>
                       </tr>
                     );
                   })}

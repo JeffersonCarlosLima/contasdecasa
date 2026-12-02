@@ -58,7 +58,7 @@ export function ExpenseForm({
   const [dueDateManuallyEdited, setDueDateManuallyEdited] = useState(false);
   const [referenceMonthManuallyEdited, setReferenceMonthManuallyEdited] = useState(false);
   const [categoryId, setCategoryId] = useState<string>(
-    initialExpense?.categoryId ?? categories[0]?.id ?? ""
+    initialExpense?.categoryId ?? ""
   );
   const [ownerMemberId, setOwnerMemberId] = useState<string | null>(
     initialExpense ? initialExpense.ownerMemberId : null
