@@ -9,6 +9,7 @@ import {
   ImportarIcon,
   TiposIcon,
 } from "./icons";
+import { NoticeBell } from "./NoticeBell";
 import { isExpenseFormRoute, isRouteActive } from "./nav-utils";
 
 export interface SidebarProps {
@@ -17,6 +18,7 @@ export interface SidebarProps {
   userColor?: PersonColor;
   familyName: string;
   memberCount: number;
+  noticeCount?: number;
 }
 
 const DESKTOP_NAV_ITEMS = [
@@ -35,16 +37,20 @@ export function Sidebar({
   userColor = "person-a",
   familyName,
   memberCount,
+  noticeCount = 0,
 }: SidebarProps) {
   const isExpenseForm = isExpenseFormRoute(pathname);
   const memberLabel = memberCount === 1 ? "membro" : "membros";
 
   return (
     <aside className="cc-side">
-      <div className="cc-logo">
-        <Link href="/" style={{ textDecoration: "none", color: "inherit" }}>
-          Contas da Casa
-        </Link>
+      <div className="cc-side__head">
+        <div className="cc-logo">
+          <Link href="/" style={{ textDecoration: "none", color: "inherit" }}>
+            Contas da Casa
+          </Link>
+        </div>
+        <NoticeBell count={noticeCount} active={pathname === "/avisos"} />
       </div>
 
       <nav className="cc-nav" aria-label="Principal">

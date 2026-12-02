@@ -65,6 +65,9 @@ export function getMobileHeaderTitle(pathname: string): string {
   if (cleanPath === "/familia" || cleanPath.startsWith("/familia/")) {
     return "Família";
   }
+  if (cleanPath === "/avisos") {
+    return "Avisos";
+  }
   if (cleanPath === "/conta" || cleanPath.startsWith("/conta/")) {
     return "Minha conta";
   }

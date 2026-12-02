@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { MemberAvatar, type PersonColor } from "@/components/ui/MemberAvatar";
 import { BackChevronIcon } from "./icons";
+import { NoticeBell } from "./NoticeBell";
 import {
   getMobileHeaderTitle,
   isEditExpenseRoute,
@@ -12,12 +13,14 @@ export interface MobileHeaderProps {
   pathname: string;
   userName: string;
   userColor?: PersonColor;
+  noticeCount?: number;
 }
 
 export function MobileHeader({
   pathname,
   userName,
   userColor = "person-a",
+  noticeCount = 0,
 }: MobileHeaderProps) {
   const isExpenseForm = isExpenseFormRoute(pathname);
 
@@ -65,14 +68,17 @@ export function MobileHeader({
       <span className="cc-logo" style={{ padding: 0, fontSize: "19px" }}>
         {title}
       </span>
-      <Link
-        href="/conta"
-        className="cc-month__btn"
-        aria-label="Minha conta"
-        style={{ textDecoration: "none", minWidth: 40, minHeight: 40 }}
-      >
-        <MemberAvatar name={userName} color={userColor} size="lg" />
-      </Link>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+        <NoticeBell count={noticeCount} active={pathname === "/avisos"} />
+        <Link
+          href="/conta"
+          className="cc-month__btn"
+          aria-label="Minha conta"
+          style={{ textDecoration: "none", minWidth: 40, minHeight: 40 }}
+        >
+          <MemberAvatar name={userName} color={userColor} size="lg" />
+        </Link>
+      </span>
     </header>
   );
 }

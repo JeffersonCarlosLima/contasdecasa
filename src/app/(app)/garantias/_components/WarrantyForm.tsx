@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { MemberAvatar, type PersonColor } from "@/components/ui/MemberAvatar";
 import { MoneyInput } from "@/components/ui/MoneyInput";
-import { addMonths, isValidISODate } from "@/lib/warranty/dates";
+import { todayISO } from "@/lib/dates";
+import { daysUntilISO, FILE_NOTICE_DAYS } from "@/lib/receipt-retention";
+import { addMonths, fullDate, isValidISODate } from "@/lib/warranty/dates";
 import type { ExtractedField, ExtractedInvoice } from "@/lib/warranty/extract";
 import { MAX_WARRANTY_FILE_BYTES } from "@/lib/warranty/file-type";
 import { deleteWarranty, rescanWarranty, saveWarranty, scanWarrantyFile } from "../actions";
@@ -28,8 +30,10 @@ export interface WarrantyFormInitial {
   invoiceNumber: string | null;
   notes: string | null;
   ownerMemberId: string | null;
-  fileName: string;
-  fileMime: string;
+  /** Nulos quando o arquivo já foi apagado. */
+  fileName: string | null;
+  fileMime: string | null;
+  fileDeleteOn?: string | null;
 }
 
 interface Props {
@@ -228,7 +232,7 @@ export function WarrantyForm({ initial, members, ocrEnabled, canEdit, canDelete 
   const busy = saving || deleting;
   const disabled = !canEdit || busy;
   const confira = (f: ExtractedField) => (low.includes(f) ? "Confira: leitura com baixa confiança." : undefined);
-  const existingUrl = initial ? `/garantias/${initial.id}/arquivo` : null;
+  const existingUrl = initial?.fileName ? `/garantias/${initial.id}/arquivo` : null;
   const shownUrl = previewUrl ?? existingUrl;
   const shownIsPdf = file ? file.type === "application/pdf" || /\.pdf$/i.test(file.name) : initial?.fileMime === "application/pdf";
   const title = isEdit ? "Editar nota" : "Adicionar nota";
@@ -301,7 +305,7 @@ export function WarrantyForm({ initial, members, ocrEnabled, canEdit, canDelete 
               }}
             >
               <span className="body cc-muted">
-                {isEdit ? "Para trocar a nota, envie outro arquivo." : "Arraste o PDF ou a foto da nota aqui, ou escolha:"}
+                {isEdit ? (existingUrl ? "Para trocar a nota, envie outro arquivo." : "Para guardar um arquivo de novo, envie-o aqui.") : "Arraste o PDF ou a foto da nota aqui, ou escolha:"}
               </span>
               <div className="cc-filters" style={{ justifyContent: "center" }}>
                 <button
@@ -361,6 +365,21 @@ export function WarrantyForm({ initial, members, ocrEnabled, canEdit, canDelete 
             </span>
           )}
 
+          {isEdit && !existingUrl && !file && (
+            <span className="body cc-muted" role="status">
+              O arquivo desta nota foi apagado depois do fim da garantia. O registro continua aqui.
+            </span>
+          )}
+          {existingUrl && !file && initial?.fileDeleteOn && daysUntilISO(initial.fileDeleteOn, todayISO()) <= FILE_NOTICE_DAYS && (
+            <span
+              role="status"
+              className="cc-field__hint"
+              style={{ fontSize: 14, padding: "12px 16px", backgroundColor: "var(--warn-soft, var(--surface-sunken))", borderRadius: "var(--radius-md)" }}
+            >
+              Este arquivo será apagado em {fullDate(initial.fileDeleteOn)}. Baixe a nota e guarde em outro lugar.
+            </span>
+          )}
+
           {shownUrl && (
             <div style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-md)", overflow: "hidden", background: "var(--surface-sunken)" }}>
               {shownIsPdf ? (
@@ -373,7 +392,7 @@ export function WarrantyForm({ initial, members, ocrEnabled, canEdit, canDelete 
           )}
 
           <div className="cc-filters">
-            {ocrEnabled && canEdit && (file || isEdit) && (
+            {ocrEnabled && canEdit && (file || (isEdit && existingUrl)) && (
               <button
                 type="button"
                 className="cc-btn cc-btn--secondary cc-btn--sm"

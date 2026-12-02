@@ -23,7 +23,7 @@ export function DashboardWarranties({ items, total }: DashboardWarrantiesProps) 
       </div>
       <div className="cc-list">
         {items.map((w) => (
-          <Link key={w.id} href={`/garantias/${w.id}`} className="cc-expense" style={{ textDecoration: "none", color: "inherit" }}>
+          <Link key={w.id} href={`/garantias/${w.id}`} className="cc-expense cc-expense--noicon" style={{ textDecoration: "none", color: "inherit" }}>
             <div className="cc-expense__main">
               <span className="cc-expense__title">{w.product}</span>
               <span className="cc-expense__meta">
