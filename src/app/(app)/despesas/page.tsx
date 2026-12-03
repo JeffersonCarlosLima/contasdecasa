@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { MonthSwitcher } from "@/components/ui/MonthSwitcher";
 import { parseMonthParam, type DisplayStatus } from "@/lib/dates";
+import { isOcrEnabled } from "@/lib/env";
 import { listExpenses } from "@/lib/expense-queries";
 import { listCategories } from "@/lib/catalog-queries";
 import { listFamily } from "@/lib/family-queries";
@@ -10,8 +11,10 @@ import { formatBRL } from "@/lib/money";
 import {
   ExpenseListView,
   ImportBatchBanner,
+  ScanResultBanner,
   formatSplitNames,
   getBatchSummaryForPage,
+  type ScanSuccessKind,
   type ViewMode,
 } from "./_list";
 
@@ -32,7 +35,19 @@ export default async function DespesasPage({ searchParams }: DespesasPageProps) 
   const categoryParam = typeof sp.tipo === "string" ? sp.tipo : null;
   const memberParam = typeof sp.membro === "string" ? sp.membro : null;
   const loteParam = typeof sp.lote === "string" ? sp.lote : undefined;
+  const scanParam =
+    typeof sp.scan === "string" &&
+    ["boleto", "boletos", "receipt-matched", "receipt-created"].includes(sp.scan)
+      ? (sp.scan as ScanSuccessKind)
+      : null;
+  const scanCountRaw = typeof sp.qtd === "string" ? Number(sp.qtd) : undefined;
+  const scanCount =
+    scanCountRaw !== undefined && Number.isInteger(scanCountRaw) && scanCountRaw > 0
+      ? scanCountRaw
+      : undefined;
+  const scanDuplicateWarning = sp.duplicada === "1";
 
+  const ocrEnabled = isOcrEnabled();
   const { familyId } = await requireMember();
 
   const [expenseData, categories, familyData, closed, batchSummary] =
@@ -60,6 +75,13 @@ export default async function DespesasPage({ searchParams }: DespesasPageProps) 
     <main className="cc-main">
       <div className="cc-wrap">
         {batchSummary && <ImportBatchBanner summary={batchSummary} />}
+        {scanParam && (
+          <ScanResultBanner
+            kind={scanParam}
+            count={scanCount}
+            hasDuplicateWarning={scanDuplicateWarning}
+          />
+        )}
 
         <div className="cc-top">
           <div className="cc-top__titles">
@@ -76,6 +98,15 @@ export default async function DespesasPage({ searchParams }: DespesasPageProps) 
               basePath="/despesas"
               closed={closed}
             />
+            {ocrEnabled && (
+              <Link
+                className="cc-btn cc-btn--secondary cc-hide-sm"
+                href={`/escanear?mes=${month}`}
+                style={{ textDecoration: "none" }}
+              >
+                Escanear boleto ou comprovante
+              </Link>
+            )}
             <Link
               className="cc-btn cc-btn--secondary"
               href="/importar"
@@ -109,6 +140,7 @@ export default async function DespesasPage({ searchParams }: DespesasPageProps) 
           groups={expenseData.groups}
           closed={closed}
           splitDescription={splitDescription}
+          ocrEnabled={ocrEnabled}
         />
       </div>
     </main>

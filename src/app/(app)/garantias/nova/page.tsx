@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { isOcrEnabled } from "@/lib/ocr/client";
+import { isOcrEnabled } from "@/lib/ocr/document-client";
 import { listFamily } from "@/lib/family-queries";
 import { requireMember } from "@/lib/session";
 import { WarrantyForm } from "../_components/WarrantyForm";

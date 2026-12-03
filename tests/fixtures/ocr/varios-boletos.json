@@ -1,0 +1,57 @@
+{
+  "pages": [
+    {
+      "page": 0,
+      "source": "ocr",
+      "rotation": 0,
+      "note": "order=model",
+      "text": "BANCO BRADESCO S.A.\n23791.11111 22222.333332 44444.555559 7 16560000045000\nBeneficiário: ESCOLA HORIZONTE LTDA\nCNPJ: 11.222.333/0001-81\nVencimento: 10/12/2026\nValor do documento: R$ 450,00\nCOMPANHIA DE AGUA ESTADUAL S/A\nBeneficiário: COMPANHIA DE AGUA ESTADUAL S/A\nCNPJ: 33.444.555/0001-22\nVencimento: 15/12/2026\nValor a pagar: R$ 132,60\n82690000001-7 32600088202-6 61215000009-1 87654321000-2",
+      "markdown": "BANCO BRADESCO S.A.\n\n23791.11111 22222.333332 44444.555559 7 16560000045000",
+      "lines": [
+        { "box": [40.0, 36.0, 310.0, 62.0], "text": "BANCO BRADESCO S.A.", "conf": 0.991 },
+        { "box": [320.0, 36.0, 1100.0, 64.0], "text": "23791.11111 22222.333332 44444.555559 7 16560000045000", "conf": 0.945 },
+        { "box": [40.0, 92.0, 560.0, 118.0], "text": "Beneficiário: ESCOLA HORIZONTE LTDA", "conf": 0.932 },
+        { "box": [600.0, 92.0, 920.0, 118.0], "text": "CNPJ: 11.222.333/0001-81", "conf": 0.958 },
+        { "box": [800.0, 140.0, 1080.0, 166.0], "text": "Vencimento: 10/12/2026", "conf": 0.976 },
+        { "box": [800.0, 184.0, 1100.0, 210.0], "text": "Valor do documento: R$ 450,00", "conf": 0.964 },
+        { "box": [40.0, 430.0, 520.0, 458.0], "text": "FATURA DE AGUA E ESGOTO", "conf": 0.985 },
+        { "box": [40.0, 476.0, 610.0, 504.0], "text": "Beneficiário: COMPANHIA DE AGUA ESTADUAL S/A", "conf": 0.918 },
+        { "box": [40.0, 514.0, 370.0, 540.0], "text": "CNPJ: 33.444.555/0001-22", "conf": 0.951 },
+        { "box": [780.0, 514.0, 1060.0, 540.0], "text": "Vencimento: 15/12/2026", "conf": 0.972 },
+        { "box": [780.0, 558.0, 1080.0, 584.0], "text": "Valor a pagar: R$ 132,60", "conf": 0.956 },
+        { "box": [40.0, 620.0, 1060.0, 650.0], "text": "82690000001-7 32600088202-6 61215000009-1 87654321000-2", "conf": 0.892 }
+      ],
+      "blocks": [
+        { "label": "Text", "bbox": [40.0, 36.0, 1100.0, 210.0], "text": "Boleto 1" },
+        { "label": "Text", "bbox": [40.0, 430.0, 1080.0, 650.0], "text": "Boleto 2" }
+      ],
+      "timings": { "total_ms": 312.5 }
+    },
+    {
+      "page": 1,
+      "source": "ocr",
+      "rotation": 0,
+      "note": "order=model",
+      "text": "2ª VIA - BANCO BRADESCO S.A.\n23791.11111 22222.333332 44444.555559 7 16560000045000\nBeneficiário: ESCOLA HORIZONTE LTDA\nVencimento: 10/12/2026\nValor do documento: R$ 450,00\nBANCO DO BRASIL S.A.\n00199.99994 88888.777773 66666.555553 9 16660000068000\nBeneficiário: CONDOMINIO PARQUE VERDE\nCNPJ: 44.555.666/0001-99\nVencimento: 20/12/2026\nValor do documento: R$ 680,00",
+      "markdown": "2ª VIA - BANCO BRADESCO S.A.\n\nCONDOMINIO PARQUE VERDE",
+      "lines": [
+        { "box": [40.0, 40.0, 360.0, 66.0], "text": "2ª VIA - BANCO BRADESCO S.A.", "conf": 0.988 },
+        { "box": [320.0, 40.0, 1100.0, 68.0], "text": "23791.11111 22222.333332 44444.555559 7 16560000045000", "conf": 0.941 },
+        { "box": [40.0, 96.0, 560.0, 122.0], "text": "Beneficiário: ESCOLA HORIZONTE LTDA", "conf": 0.929 },
+        { "box": [800.0, 144.0, 1080.0, 170.0], "text": "Vencimento: 10/12/2026", "conf": 0.971 },
+        { "box": [800.0, 188.0, 1100.0, 214.0], "text": "Valor do documento: R$ 450,00", "conf": 0.962 },
+        { "box": [40.0, 420.0, 320.0, 446.0], "text": "BANCO DO BRASIL S.A.", "conf": 0.994 },
+        { "box": [320.0, 420.0, 1100.0, 448.0], "text": "00199.99994 88888.777773 66666.555553 9 16660000068000", "conf": 0.953 },
+        { "box": [40.0, 476.0, 560.0, 502.0], "text": "Beneficiário: CONDOMINIO PARQUE VERDE", "conf": 0.947 },
+        { "box": [600.0, 476.0, 920.0, 502.0], "text": "CNPJ: 44.555.666/0001-99", "conf": 0.961 },
+        { "box": [800.0, 524.0, 1080.0, 550.0], "text": "Vencimento: 20/12/2026", "conf": 0.981 },
+        { "box": [800.0, 568.0, 1100.0, 594.0], "text": "Valor do documento: R$ 680,00", "conf": 0.974 }
+      ],
+      "blocks": [
+        { "label": "Text", "bbox": [40.0, 40.0, 1100.0, 214.0], "text": "Boleto 1 repetido" },
+        { "label": "Text", "bbox": [40.0, 420.0, 1100.0, 594.0], "text": "Boleto 3" }
+      ],
+      "timings": { "total_ms": 298.4 }
+    }
+  ]
+}

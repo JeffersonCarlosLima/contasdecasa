@@ -64,4 +64,5 @@ export interface ExpenseFormProps {
   canDelete?: boolean;
   /** Aviso vindo de `?comprovante=erro` depois de salvar a despesa sem conseguir anexar o arquivo. */
   receiptNotice?: boolean;
+  ocrEnabled?: boolean;
 }

@@ -35,6 +35,7 @@ export function ExpenseForm({
   canEdit = true,
   canDelete = true,
   receiptNotice,
+  ocrEnabled = false,
 }: ExpenseFormProps) {
   const router = useRouter();
   const descId = useId();
@@ -309,8 +310,37 @@ export function ExpenseForm({
             ← Despesas
           </Link>
           <h1 className="heading">{isEdit ? "Editar despesa" : "Lançar despesa"}</h1>
+          {!isEdit && ocrEnabled && (
+            <Link
+              href={`/escanear?mes=${effectiveMonth}`}
+              className="label cc-touch-link"
+              style={{
+                color: "var(--brand-ink)",
+                textDecoration: "underline",
+                textUnderlineOffset: 3,
+              }}
+            >
+              Preencher a partir de foto ou PDF
+            </Link>
+          )}
         </div>
       </div>
+
+      {!isEdit && ocrEnabled && (
+        <div className="cc-only-sm" style={{ marginBottom: "var(--space-2)" }}>
+          <Link
+            href={`/escanear?mes=${effectiveMonth}`}
+            className="label cc-touch-link"
+            style={{
+              color: "var(--brand-ink)",
+              textDecoration: "underline",
+              textUnderlineOffset: 3,
+            }}
+          >
+            Preencher a partir de foto ou PDF
+          </Link>
+        </div>
+      )}
 
       {serverError && (
         <div

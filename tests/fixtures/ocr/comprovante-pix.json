@@ -1,0 +1,36 @@
+{
+  "pages": [
+    {
+      "page": 0,
+      "source": "ocr",
+      "rotation": 0,
+      "note": "order=model",
+      "text": "Comprovante de transferência Pix\nValor\nR$ 158,30\nData do pagamento: 24/11/2026\nQuem recebeu\nNome: PADARIA PAO QUENTE LTDA\nInstituição: BANCO DIGITAL S.A.\nQuem pagou\nNome: CARLOS OLIVEIRA\nID da transação: E00000000202611241420abc123def45",
+      "markdown": "## Comprovante de transferência Pix\n\nValor: R$ 158,30\n\nData do pagamento: 24/11/2026\n\n### Quem recebeu\n\nNome: PADARIA PAO QUENTE LTDA\n\n### Quem pagou\n\nNome: CARLOS OLIVEIRA\n\nID da transação: E00000000202611241420abc123def45",
+      "lines": [
+        { "box": [72.0, 48.0, 560.4, 78.2], "text": "Comprovante de transferência Pix", "conf": 0.996 },
+        { "box": [72.0, 110.5, 160.2, 134.1], "text": "Valor", "conf": 0.988 },
+        { "box": [72.0, 140.0, 240.6, 174.5], "text": "R$ 158,30", "conf": 0.972 },
+        { "box": [72.0, 198.2, 460.1, 224.0], "text": "Data do pagamento: 24/11/2026", "conf": 0.941 },
+        { "box": [72.0, 260.0, 270.3, 286.4], "text": "Quem recebeu", "conf": 0.994 },
+        { "box": [72.0, 298.5, 510.8, 324.2], "text": "Nome: PADARIA PAO QUENTE LTDA", "conf": 0.865 },
+        { "box": [72.0, 334.0, 440.9, 358.7], "text": "Instituição: BANCO DIGITAL S.A.", "conf": 0.953 },
+        { "box": [72.0, 396.0, 240.0, 422.1], "text": "Quem pagou", "conf": 0.991 },
+        { "box": [72.0, 434.2, 360.5, 458.9], "text": "Nome: CARLOS OLIVEIRA", "conf": 0.934 },
+        { "box": [72.0, 496.0, 740.2, 524.3], "text": "ID da transação: E00000000202611241420abc123def45", "conf": 0.842 }
+      ],
+      "blocks": [
+        { "label": "Section-Header", "bbox": [72.0, 48.0, 560.4, 78.2], "text": "Comprovante de transferência Pix" },
+        { "label": "Text", "bbox": [72.0, 110.5, 740.2, 524.3], "text": "Valor\nR$ 158,30\nData do pagamento: 24/11/2026\nQuem recebeu\nNome: PADARIA PAO QUENTE LTDA\nQuem pagou\nNome: CARLOS OLIVEIRA\nID da transação: E00000000202611241420abc123def45" }
+      ],
+      "timings": {
+        "orient_ms": 119.8,
+        "det_ms": 168.4,
+        "rec_ms": 96.2,
+        "order_ms": 39.5,
+        "total_ms": 298.7,
+        "table_ms": 0.003
+      }
+    }
+  ]
+}

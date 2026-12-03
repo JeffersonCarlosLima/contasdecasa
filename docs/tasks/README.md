@@ -20,6 +20,7 @@ Acompanhamento do status real de implementação do **Contas da Casa**, cobrindo
 | **09** | Seed de desenvolvimento | [`09-seed.md`](09-seed.md) | **Concluído** (`pnpm db:seed` com Família Lima, donos, administradores e dependentes) |
 | **11** | Garantias (notas fiscais + OCR) | [`../interfaces/10-garantias.md`](../interfaces/10-garantias.md), [`../specs/07-ocr-garantias.md`](../specs/07-ocr-garantias.md) | **Implementado** (migration 0007; falta teste no navegador e deploy) |
 | **10** | Importador de extratos | [`../interfaces/09-telas-sem-prototipo.md`](../interfaces/09-telas-sem-prototipo.md) | **Concluído** (Upload, mapeamento, revisão desktop/mobile, deduplicação de despesas e receitas, histórico e desfazimento) |
+| **11** | Escanear boletos e comprovantes (OCR) | [`10-ocr.md`](10-ocr.md) | **Em andamento** (Branch `feat/escanear-ocr`; layout aprovado, back-end base commitado em `5deb67b`, ampliando para múltiplos boletos + telas `/escanear`) |
 
 ---
 

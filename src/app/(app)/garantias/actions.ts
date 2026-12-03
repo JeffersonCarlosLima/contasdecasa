@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { familyMembers, warranties } from "@/db/schema";
-import { isOcrEnabled, OcrError, scanDocument } from "@/lib/ocr/client";
+import { isOcrEnabled, OcrError, scanDocument } from "@/lib/ocr/document-client";
 import { requireMember } from "@/lib/session";
 import { saveWarrantySchema, warrantyIdSchema } from "@/lib/validators/garantias";
 import { warrantyFileDeleteOn } from "@/lib/receipt-retention";

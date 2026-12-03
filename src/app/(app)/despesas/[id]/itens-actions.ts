@@ -8,7 +8,7 @@ import { markDuplicates } from "@/lib/card-items/reconcile";
 import { listCardItems } from "@/lib/card-items/queries";
 import { parseCsvInvoiceItems, parseInvoiceItems, type ParsedItem } from "@/lib/card-items/parse-invoice";
 import type { MappingConfig } from "@/lib/import";
-import { isOcrEnabled, OcrError, scanDocument } from "@/lib/ocr/client";
+import { isOcrEnabled, OcrError, scanDocument } from "@/lib/ocr/document-client";
 import { assertMonthOpen } from "@/lib/period";
 import { requireMember } from "@/lib/session";
 import {

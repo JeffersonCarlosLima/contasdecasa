@@ -5,7 +5,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/session", () => ({ requireMember: vi.fn() }));
 vi.mock("@/lib/period", () => ({ assertMonthOpen: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/card-items/queries", () => ({ listCardItems: vi.fn().mockResolvedValue([]) }));
-vi.mock("@/lib/ocr/client", () => ({
+vi.mock("@/lib/ocr/document-client", () => ({
   isOcrEnabled: vi.fn().mockReturnValue(false),
   scanDocument: vi.fn(),
   OcrError: class OcrError extends Error {},
@@ -20,7 +20,7 @@ vi.mock("@/db", () => ({
 
 import { db } from "@/db";
 import { listCardItems } from "@/lib/card-items/queries";
-import { scanDocument } from "@/lib/ocr/client";
+import { scanDocument } from "@/lib/ocr/document-client";
 import { requireMember } from "@/lib/session";
 import { saveCardItems, scanCardInvoice } from "./itens-actions";
 
