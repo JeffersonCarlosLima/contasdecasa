@@ -51,7 +51,7 @@ Fluxo assistido por OCR para ler um documento por vez (foto da câmera, imagem o
 
 1. **Em `/despesas` (`04-despesas.md` / `Despesas.dc.html`):**
    - **Desktop (`> 760px`):** botão secundário (`cc-btn cc-btn--secondary cc-hide-sm`) **"Escanear boleto ou comprovante"** em `.cc-top .cc-actions`, ao lado de **"Importar extrato"** e do primário **"Lançar despesa"**.
-   - **Celular (`≤ 760px`):** botão secundário (`cc-btn cc-btn--secondary cc-only-sm`) **"Escanear boleto ou comprovante"** em largura total no topo da lista (acima dos filtros em `ExpenseListView`), com altura mínima de 44px.
+   - **Celular (`≤ 760px`):** (revisado em 2026-12-03, ver `04-despesas.md` → "Celular: topo e filtros compactos") o mesmo botão secundário fica no topo, ao lado de **"Importar extrato"**, em duas colunas iguais, com rótulo visível curto **"Escanear"** e `aria-label="Escanear boleto ou comprovante"`, altura mínima de 44px.
    - **Barra inferior (`cc-bottom`):** não muda (mantém Início · Despesas · botão central `cc-fab` **"Lançar despesa"** · Mês · Família).
 2. **Em `/despesas/nova` (`05-lancar-despesa.md` / `NovaDespesa.dc.html`):**
    - Link **"Preencher a partir de foto ou PDF"** (`label cc-touch-link`, cor `var(--brand-ink)`) logo abaixo do título **"Lançar despesa"** no desktop (e no topo do formulário no celular), apontando para `/escanear` (preservando `?mes=YYYY-MM` quando presente).

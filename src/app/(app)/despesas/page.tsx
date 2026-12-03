@@ -92,7 +92,7 @@ export default async function DespesasPage({ searchParams }: DespesasPageProps) 
             </span>
           </div>
 
-          <div className="cc-actions">
+          <div className="cc-actions cc-actions--top">
             <MonthSwitcher
               month={month}
               basePath="/despesas"
@@ -100,15 +100,18 @@ export default async function DespesasPage({ searchParams }: DespesasPageProps) 
             />
             {ocrEnabled && (
               <Link
-                className="cc-btn cc-btn--secondary cc-hide-sm"
+                className="cc-btn cc-btn--secondary"
                 href={`/escanear?mes=${month}`}
+                aria-label="Escanear boleto ou comprovante"
                 style={{ textDecoration: "none" }}
               >
-                Escanear boleto ou comprovante
+                {/* celular: rótulo curto para caber lado a lado com "Importar extrato" */}
+                <span className="cc-hide-sm">Escanear boleto ou comprovante</span>
+                <span className="cc-only-sm" aria-hidden="true">Escanear</span>
               </Link>
             )}
             <Link
-              className="cc-btn cc-btn--secondary"
+              className={`cc-btn cc-btn--secondary${ocrEnabled ? "" : " cc-span-sm"}`}
               href="/importar"
               style={{ textDecoration: "none" }}
             >
@@ -140,7 +143,6 @@ export default async function DespesasPage({ searchParams }: DespesasPageProps) 
           groups={expenseData.groups}
           closed={closed}
           splitDescription={splitDescription}
-          ocrEnabled={ocrEnabled}
         />
       </div>
     </main>

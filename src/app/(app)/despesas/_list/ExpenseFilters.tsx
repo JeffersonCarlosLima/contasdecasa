@@ -41,8 +41,8 @@ export function ExpenseFilters({
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div className="cc-filters" style={{ justifyContent: "space-between" }}>
+    <div className="cc-filterbar">
+      <div className="cc-filters cc-filterbar__row" style={{ justifyContent: "space-between" }}>
         {/* Controle segmentado Por pessoa | Por data */}
         <div className="cc-seg" role="group" aria-label="Agrupar">
           <button
@@ -64,7 +64,7 @@ export function ExpenseFilters({
         </div>
 
         {/* Selects: Status e Tipo de despesa */}
-        <div className="cc-filters">
+        <div className="cc-filters cc-filterbar__selects">
           <label
             htmlFor={statusId}
             style={{
@@ -120,7 +120,7 @@ export function ExpenseFilters({
       </div>
 
       {/* Linha 2: chips de membros */}
-      <div className="cc-filters" role="group" aria-label="Membros">
+      <div className="cc-filters cc-filterbar__chips" role="group" aria-label="Membros">
         <button
           type="button"
           className="cc-chip"
