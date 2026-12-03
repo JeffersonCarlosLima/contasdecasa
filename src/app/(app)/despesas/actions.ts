@@ -1,9 +1,11 @@
 "use server";
 
-import { and, eq, gt, gte, isNull } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db";
 import { expenses, recurringExpenses } from "@/db/schema";
 import { futureInstallments, futureRecurrences } from "@/lib/calc/installments";
+import { todayISO } from "@/lib/dates";
 import { assertMonthOpen, toMonthDate } from "@/lib/period";
 import { requireMember } from "@/lib/session";
 import {
@@ -13,6 +15,7 @@ import {
   type DeleteExpenseInput,
   type MarkPaidInput,
   type SaveExpenseInput,
+  type SaveExpenseOutput,
 } from "@/lib/validators/despesas";
 
 export type ActionResult<T = Record<string, unknown>> =
@@ -70,6 +73,353 @@ async function resizeInstallmentGroup(args: {
         }))
       );
     }
+  }
+}
+
+type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+interface PersistExpenseParams {
+  familyId: string;
+  memberId: string;
+  data: SaveExpenseOutput;
+  paidAtOverride?: Date | null;
+  fingerprint?: string | null;
+}
+
+/**
+ * Helper compartilhado de criação de despesa (simples, parcelada ou recorrente) dentro
+ * de uma transação já autenticada e validada. Usado por saveExpense e saveExpensesBatch.
+ */
+async function insertExpenseInTx(
+  tx: DbTransaction,
+  params: PersistExpenseParams
+): Promise<string> {
+  const { familyId, memberId, data, paidAtOverride, fingerprint } = params;
+  const referenceMonthDate = toMonthDate(data.month);
+  const effectivePaidAt = data.paid ? (paidAtOverride ?? new Date()) : null;
+  const effectivePaidBy = data.paid ? (data.paidByMemberId || memberId) : null;
+
+  let recurringId: string | null = null;
+
+  // Modelo recorrente em recurring_expenses
+  if (data.recurring) {
+    const dueDay = Number(data.dueDate.slice(8, 10));
+    const [rec] = await tx
+      .insert(recurringExpenses)
+      .values({
+        familyId,
+        description: data.description,
+        amountCents: data.amountCents,
+        categoryId: data.categoryId,
+        ownerMemberId: data.ownerMemberId ?? null,
+        paymentMethodId: data.paymentMethodId ?? null,
+        dueDay,
+        active: true,
+      })
+      .returning();
+
+    if (rec) {
+      recurringId = rec.id;
+    }
+  }
+
+  // Compra parcelada
+  if (data.installment) {
+    const installmentGroupId = crypto.randomUUID();
+    let createdExpenseId = "";
+
+    const [curr] = await tx
+      .insert(expenses)
+      .values({
+        familyId,
+        referenceMonth: referenceMonthDate,
+        description: data.description,
+        amountCents: data.amountCents,
+        categoryId: data.categoryId,
+        ownerMemberId: data.ownerMemberId ?? null,
+        createdByMemberId: memberId,
+        paymentMethodId: data.paymentMethodId ?? null,
+        dueDate: data.dueDate,
+        status: data.paid ? "pago" : "pendente",
+        paidAt: effectivePaidAt,
+        paidByMemberId: effectivePaidBy,
+        installmentGroupId,
+        installmentNumber: data.installment.current,
+        installmentTotal: data.installment.total,
+        recurringId,
+        fingerprint: fingerprint ?? null,
+        notes: data.notes ?? null,
+      })
+      .returning();
+
+    if (curr) {
+      createdExpenseId = curr.id;
+    }
+
+    if (data.installment.current < data.installment.total) {
+      const futureList = futureInstallments({
+        dueDate: data.dueDate,
+        current: data.installment.current,
+        total: data.installment.total,
+      });
+
+      if (futureList.length > 0) {
+        await tx.insert(expenses).values(
+          futureList.map((fut) => ({
+            familyId,
+            referenceMonth: fut.referenceMonth,
+            dueDate: fut.dueDate,
+            description: data.description,
+            amountCents: data.amountCents,
+            categoryId: data.categoryId,
+            ownerMemberId: data.ownerMemberId ?? null,
+            createdByMemberId: memberId,
+            paymentMethodId: data.paymentMethodId ?? null,
+            status: "pendente" as const,
+            installmentGroupId,
+            installmentNumber: fut.number,
+            installmentTotal: data.installment!.total,
+            notes: data.notes ?? null,
+          }))
+        );
+      }
+    }
+
+    return createdExpenseId;
+  }
+
+  // Despesa única normal
+  const [single] = await tx
+    .insert(expenses)
+    .values({
+      familyId,
+      referenceMonth: referenceMonthDate,
+      description: data.description,
+      amountCents: data.amountCents,
+      categoryId: data.categoryId,
+      ownerMemberId: data.ownerMemberId ?? null,
+      createdByMemberId: memberId,
+      paymentMethodId: data.paymentMethodId ?? null,
+      dueDate: data.dueDate,
+      status: data.paid ? "pago" : "pendente",
+      paidAt: effectivePaidAt,
+      paidByMemberId: effectivePaidBy,
+      recurringId,
+      fingerprint: fingerprint ?? null,
+      notes: data.notes ?? null,
+    })
+    .returning();
+
+  // Recorrente: já lança nos meses seguintes (12 meses à frente)
+  if (recurringId) {
+    await tx.insert(expenses).values(
+      futureRecurrences({ dueDate: data.dueDate }).map((fut) => ({
+        familyId,
+        referenceMonth: fut.referenceMonth,
+        dueDate: fut.dueDate,
+        description: data.description,
+        amountCents: data.amountCents,
+        categoryId: data.categoryId,
+        ownerMemberId: data.ownerMemberId ?? null,
+        createdByMemberId: memberId,
+        paymentMethodId: data.paymentMethodId ?? null,
+        status: "pendente" as const,
+        recurringId,
+        notes: data.notes ?? null,
+      }))
+    );
+  }
+
+  return single?.id ?? "";
+}
+
+export interface SaveExpenseBatchItemInput extends SaveExpenseInput {
+  paidOn?: string | null;
+  fingerprint?: string | null;
+}
+
+export interface BatchDuplicateWarning {
+  index: number;
+  existingExpenseId: string;
+}
+
+export async function saveExpensesBatch(
+  items: SaveExpenseBatchItemInput[]
+): Promise<
+  ActionResult<{
+    ids: string[];
+    primaryMonth: string;
+    duplicateWarnings: BatchDuplicateWarning[];
+  }>
+> {
+  const { member, familyId } = await requireMember();
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return {
+      ok: false,
+      error: "Selecione ao menos uma despesa para lançar.",
+    };
+  }
+
+  const batchItemSchema = saveExpenseSchema.extend({
+    paidOn: z.preprocess(
+      (val) => (val === "" || val === null || val === undefined ? undefined : val),
+      z
+        .string({ message: "Data de pagamento inválida." })
+        .refine(isValidIsoCalendarDate, "Data de pagamento inválida.")
+        .refine((val) => val <= todayISO(), "A data de pagamento não pode ser futura.")
+        .optional()
+    ),
+    fingerprint: z.string().trim().min(1).nullable().optional(),
+  });
+
+  const validatedItems: Array<{
+    data: SaveExpenseOutput;
+    paidAtOverride: Date | null;
+    fingerprint: string | null;
+  }> = [];
+
+  for (let i = 0; i < items.length; i += 1) {
+    const parsed = batchItemSchema.safeParse(items[i]);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? `Dados inválidos no item ${i + 1}.`,
+      };
+    }
+
+    const { paidOn, fingerprint, ...data } = parsed.data;
+
+    if (data.id) {
+      return {
+        ok: false,
+        error: "Criação em lote não aceita edição de despesa existente.",
+      };
+    }
+
+    if (member.role === "membro") {
+      if (data.ownerMemberId !== null && data.ownerMemberId !== member.id) {
+        return {
+          ok: false,
+          error: "Você só pode lançar ou alterar despesas próprias ou da Família.",
+        };
+      }
+    }
+
+    validatedItems.push({
+      data,
+      paidAtOverride: data.paid && paidOn ? new Date(`${paidOn}T12:00:00Z`) : null,
+      fingerprint: fingerprint ?? null,
+    });
+  }
+
+  // Valida todos os meses afetados (competência e data de pagamento) antes de abrir a transação
+  const monthsToCheck = new Set<string>();
+  for (let i = 0; i < validatedItems.length; i += 1) {
+    const item = validatedItems[i]!;
+    monthsToCheck.add(toMonthDate(item.data.month));
+    const rawPaidOn = items[i]?.paidOn;
+    if (item.data.paid && typeof rawPaidOn === "string" && rawPaidOn.trim() !== "") {
+      monthsToCheck.add(toMonthDate(rawPaidOn));
+    }
+  }
+
+  try {
+    for (const monthDate of monthsToCheck) {
+      await assertMonthOpen(familyId, monthDate);
+    }
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "O mês está fechado para edição.",
+    };
+  }
+
+  const candidateFps = Array.from(
+    new Set(
+      validatedItems
+        .map((item) => item.fingerprint)
+        .filter((fp): fp is string => Boolean(fp))
+    )
+  );
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      const existingFpMap = new Map<string, string>();
+      if (candidateFps.length > 0) {
+        const existingRows = await tx
+          .select({ id: expenses.id, fingerprint: expenses.fingerprint })
+          .from(expenses)
+          .where(
+            and(
+              eq(expenses.familyId, familyId),
+              inArray(expenses.fingerprint, candidateFps),
+              isNull(expenses.deletedAt)
+            )
+          );
+
+        for (const row of existingRows) {
+          if (row.fingerprint) {
+            existingFpMap.set(row.fingerprint, row.id);
+          }
+        }
+      }
+
+      const ids: string[] = [];
+      const duplicateWarnings: BatchDuplicateWarning[] = [];
+      const monthCounts = new Map<string, number>();
+
+      for (let i = 0; i < validatedItems.length; i += 1) {
+        const item = validatedItems[i]!;
+        let fpToSave = item.fingerprint;
+
+        if (fpToSave) {
+          const existingId = existingFpMap.get(fpToSave);
+          if (existingId) {
+            duplicateWarnings.push({ index: i, existingExpenseId: existingId });
+            fpToSave = null;
+          }
+        }
+
+        const createdId = await insertExpenseInTx(tx, {
+          familyId,
+          memberId: member.id,
+          data: item.data,
+          paidAtOverride: item.paidAtOverride,
+          fingerprint: fpToSave,
+        });
+
+        ids.push(createdId);
+        if (fpToSave && createdId) {
+          existingFpMap.set(fpToSave, createdId);
+        }
+
+        const monthKey = toMonthDate(item.data.month).slice(0, 7);
+        monthCounts.set(monthKey, (monthCounts.get(monthKey) ?? 0) + 1);
+      }
+
+      const sortedMonths = Array.from(monthCounts.entries()).sort((a, b) => {
+        if (b[1] !== a[1]) return b[1] - a[1];
+        return a[0].localeCompare(b[0]);
+      });
+
+      return {
+        ids,
+        primaryMonth: sortedMonths[0]?.[0] ?? validatedItems[0]!.data.month.slice(0, 7),
+        duplicateWarnings,
+      };
+    });
+
+    return {
+      ok: true,
+      ...result,
+    };
+  } catch (error) {
+    console.error("Erro ao salvar lote de despesas:", error);
+    return {
+      ok: false,
+      error: "Ocorreu um erro ao salvar as despesas.",
+    };
   }
 }
 
@@ -345,141 +695,13 @@ export async function saveExpense(
     }
 
     // 4. Criação
-    let createdExpenseId = "";
-
-    await db.transaction(async (tx) => {
-      let recurringId: string | null = null;
-
-      // Modelo recorrente em recurring_expenses
-      if (data.recurring) {
-        const dueDay = Number(data.dueDate.slice(8, 10));
-        const [rec] = await tx
-          .insert(recurringExpenses)
-          .values({
-            familyId,
-            description: data.description,
-            amountCents: data.amountCents,
-            categoryId: data.categoryId,
-            ownerMemberId: data.ownerMemberId ?? null,
-            paymentMethodId: data.paymentMethodId ?? null,
-            dueDay,
-            active: true,
-          })
-          .returning();
-
-        if (rec) {
-          recurringId = rec.id;
-        }
-      }
-
-      // Compra parcelada
-      if (data.installment) {
-        const installmentGroupId = crypto.randomUUID();
-
-        // Parcela atual
-        const [curr] = await tx
-          .insert(expenses)
-          .values({
-            familyId,
-            referenceMonth: referenceMonthDate,
-            description: data.description,
-            amountCents: data.amountCents,
-            categoryId: data.categoryId,
-            ownerMemberId: data.ownerMemberId ?? null,
-            createdByMemberId: member.id,
-            paymentMethodId: data.paymentMethodId ?? null,
-            dueDate: data.dueDate,
-            status: data.paid ? "pago" : "pendente",
-            paidAt: data.paid ? new Date() : null,
-            paidByMemberId: data.paid ? (data.paidByMemberId || member.id) : null,
-            installmentGroupId,
-            installmentNumber: data.installment.current,
-            installmentTotal: data.installment.total,
-            recurringId,
-            notes: data.notes ?? null,
-          })
-          .returning();
-
-        if (curr) {
-          createdExpenseId = curr.id;
-        }
-
-        // Parcelas futuras
-        if (data.installment.current < data.installment.total) {
-          const futureList = futureInstallments({
-            dueDate: data.dueDate,
-            current: data.installment.current,
-            total: data.installment.total,
-          });
-
-          if (futureList.length > 0) {
-            await tx.insert(expenses).values(
-              futureList.map((fut) => ({
-                familyId,
-                referenceMonth: fut.referenceMonth,
-                dueDate: fut.dueDate,
-                description: data.description,
-                amountCents: data.amountCents,
-                categoryId: data.categoryId,
-                ownerMemberId: data.ownerMemberId ?? null,
-                createdByMemberId: member.id,
-                paymentMethodId: data.paymentMethodId ?? null,
-                status: "pendente" as const,
-                installmentGroupId,
-                installmentNumber: fut.number,
-                installmentTotal: data.installment!.total,
-                notes: data.notes ?? null,
-              }))
-            );
-          }
-        }
-      } else {
-        // Despesa única normal
-        const [single] = await tx
-          .insert(expenses)
-          .values({
-            familyId,
-            referenceMonth: referenceMonthDate,
-            description: data.description,
-            amountCents: data.amountCents,
-            categoryId: data.categoryId,
-            ownerMemberId: data.ownerMemberId ?? null,
-            createdByMemberId: member.id,
-            paymentMethodId: data.paymentMethodId ?? null,
-            dueDate: data.dueDate,
-            status: data.paid ? "pago" : "pendente",
-            paidAt: data.paid ? new Date() : null,
-            paidByMemberId: data.paid ? (data.paidByMemberId || member.id) : null,
-            recurringId,
-            notes: data.notes ?? null,
-          })
-          .returning();
-
-        if (single) {
-          createdExpenseId = single.id;
-        }
-
-        // Recorrente: já lança nos meses seguintes
-        if (recurringId) {
-          await tx.insert(expenses).values(
-            futureRecurrences({ dueDate: data.dueDate }).map((fut) => ({
-              familyId,
-              referenceMonth: fut.referenceMonth,
-              dueDate: fut.dueDate,
-              description: data.description,
-              amountCents: data.amountCents,
-              categoryId: data.categoryId,
-              ownerMemberId: data.ownerMemberId ?? null,
-              createdByMemberId: member.id,
-              paymentMethodId: data.paymentMethodId ?? null,
-              status: "pendente" as const,
-              recurringId,
-              notes: data.notes ?? null,
-            }))
-          );
-        }
-      }
-    });
+    const createdExpenseId = await db.transaction((tx) =>
+      insertExpenseInTx(tx, {
+        familyId,
+        memberId: member.id,
+        data,
+      })
+    );
 
     return { ok: true, id: createdExpenseId };
   } catch (error) {
@@ -582,11 +804,41 @@ export async function deleteExpense(
   }
 }
 
-export async function markPaid(idOrInput: string | MarkPaidInput): Promise<ActionResult> {
+export type MarkPaidWithDateInput = MarkPaidInput & {
+  paidOn?: string | null;
+};
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!ISO_DATE_RE.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+const markPaidWithDateSchema = markPaidSchema.extend({
+  paidOn: z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? undefined : val),
+    z
+      .string({ message: "Data de pagamento inválida." })
+      .refine(isValidIsoCalendarDate, "Data de pagamento inválida.")
+      .refine((val) => val <= todayISO(), "A data de pagamento não pode ser futura.")
+      .optional()
+  ),
+});
+
+export async function markPaid(
+  idOrInput: string | MarkPaidWithDateInput
+): Promise<ActionResult> {
   const { member, familyId } = await requireMember();
 
   const raw = typeof idOrInput === "string" ? { id: idOrInput } : idOrInput;
-  const parsed = markPaidSchema.safeParse(raw);
+  const parsed = markPaidWithDateSchema.safeParse(raw);
   if (!parsed.success) {
     return {
       ok: false,
@@ -594,7 +846,7 @@ export async function markPaid(idOrInput: string | MarkPaidInput): Promise<Actio
     };
   }
 
-  const { id } = parsed.data;
+  const { id, paidOn } = parsed.data;
 
   const [existing] = await db
     .select()
@@ -622,9 +874,15 @@ export async function markPaid(idOrInput: string | MarkPaidInput): Promise<Actio
     }
   }
 
-  // Mês aberto
+  // Mês aberto (da despesa e do pagamento, caso paidOn caia em outro mês)
   try {
     await assertMonthOpen(familyId, existing.referenceMonth);
+    if (paidOn) {
+      const paidMonthDate = toMonthDate(paidOn);
+      if (paidMonthDate !== existing.referenceMonth) {
+        await assertMonthOpen(familyId, paidOn);
+      }
+    }
   } catch (error) {
     return {
       ok: false,
@@ -632,12 +890,14 @@ export async function markPaid(idOrInput: string | MarkPaidInput): Promise<Actio
     };
   }
 
+  const paidAt = paidOn ? new Date(`${paidOn}T12:00:00Z`) : new Date();
+
   try {
     await db
       .update(expenses)
       .set({
         status: "pago",
-        paidAt: new Date(),
+        paidAt,
         paidByMemberId: member.id,
         updatedAt: new Date(),
       })

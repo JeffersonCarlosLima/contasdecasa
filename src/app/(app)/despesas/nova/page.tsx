@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { families } from "@/db/schema";
 import { listCategories, listPaymentMethods } from "@/lib/catalog-queries";
 import { parseMonthParam } from "@/lib/dates";
+import { isOcrEnabled } from "@/lib/env";
 import { listFamily } from "@/lib/family-queries";
 import { requireMember } from "@/lib/session";
 import { ExpenseForm } from "../_form/ExpenseForm";
@@ -17,6 +18,7 @@ interface NovaDespesaPageProps {
 }
 
 export default async function NovaDespesaPage({ searchParams }: NovaDespesaPageProps) {
+  const ocrEnabled = isOcrEnabled();
   const { member, familyId } = await requireMember();
   const search = searchParams ? await searchParams : undefined;
   const mes = parseMonthParam(search?.mes);
@@ -65,6 +67,7 @@ export default async function NovaDespesaPage({ searchParams }: NovaDespesaPageP
             status: m.status,
           }))}
           initialMonth={mes}
+          ocrEnabled={ocrEnabled}
         />
       </div>
     </main>

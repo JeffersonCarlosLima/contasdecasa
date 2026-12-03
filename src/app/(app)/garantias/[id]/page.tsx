@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { isOcrEnabled } from "@/lib/ocr/client";
+import { isOcrEnabled } from "@/lib/ocr/document-client";
 import { listFamily } from "@/lib/family-queries";
 import { requireMember } from "@/lib/session";
 import { getWarranty } from "@/lib/warranty-queries";

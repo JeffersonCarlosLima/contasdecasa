@@ -25,6 +25,8 @@ describe("nav-utils", () => {
       expect(isRouteActive("/despesas/nova", "/despesas")).toBe(true);
       expect(isRouteActive("/despesas/123", "/despesas")).toBe(true);
       expect(isRouteActive("/despesas?mes=2026-11", "/despesas")).toBe(true);
+      expect(isRouteActive("/escanear", "/despesas")).toBe(true);
+      expect(isRouteActive("/escanear?mes=2026-11", "/despesas")).toBe(true);
       expect(isRouteActive("/mes", "/despesas")).toBe(false);
     });
 
@@ -48,9 +50,11 @@ describe("nav-utils", () => {
   });
 
   describe("isExpenseFormRoute", () => {
-    it("deve identificar /despesas/nova como tela de formulário de despesa", () => {
+    it("deve identificar /despesas/nova e /escanear como telas de formulário sem barra inferior", () => {
       expect(isExpenseFormRoute("/despesas/nova")).toBe(true);
       expect(isExpenseFormRoute("/despesas/nova?origem=dashboard")).toBe(true);
+      expect(isExpenseFormRoute("/escanear")).toBe(true);
+      expect(isExpenseFormRoute("/escanear?mes=2026-11")).toBe(true);
     });
 
     it("deve identificar /despesas/[id] como tela de edição", () => {
@@ -67,8 +71,9 @@ describe("nav-utils", () => {
   });
 
   describe("isEditExpenseRoute", () => {
-    it("não deve considerar /despesas/nova como edição", () => {
+    it("não deve considerar /despesas/nova nem /escanear como edição", () => {
       expect(isEditExpenseRoute("/despesas/nova")).toBe(false);
+      expect(isEditExpenseRoute("/escanear")).toBe(false);
     });
 
     it("deve considerar /despesas/[id] como edição", () => {
@@ -82,6 +87,7 @@ describe("nav-utils", () => {
       expect(getMobileHeaderTitle("/")).toBe("Contas da Casa");
       expect(getMobileHeaderTitle("/despesas")).toBe("Despesas");
       expect(getMobileHeaderTitle("/despesas/nova")).toBe("Lançar despesa");
+      expect(getMobileHeaderTitle("/escanear")).toBe("Escanear documento");
       expect(getMobileHeaderTitle("/despesas/xyz-789")).toBe("Editar despesa");
       expect(getMobileHeaderTitle("/importar")).toBe("Importar extrato");
       expect(getMobileHeaderTitle("/importar/historico")).toBe("Importar extrato");

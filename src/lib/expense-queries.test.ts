@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
@@ -7,14 +7,6 @@ vi.mock("@/db", () => ({
     select: vi.fn(),
   },
 }));
-
-vi.mock("@/lib/dates", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/dates")>();
-  return {
-    ...actual,
-    todayISO: vi.fn(() => "2026-11-06"),
-  };
-});
 
 import { db } from "@/db";
 import { getExpense, listExpenses } from "./expense-queries";
@@ -109,6 +101,12 @@ describe("expense-queries", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-06T12:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   describe("listExpenses", () => {

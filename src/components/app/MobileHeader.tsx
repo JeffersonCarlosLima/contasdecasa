@@ -4,7 +4,6 @@ import { BackChevronIcon } from "./icons";
 import { NoticeBell } from "./NoticeBell";
 import {
   getMobileHeaderTitle,
-  isEditExpenseRoute,
   isExpenseFormRoute,
   isWarrantyFormRoute,
 } from "./nav-utils";
@@ -25,8 +24,7 @@ export function MobileHeader({
   const isExpenseForm = isExpenseFormRoute(pathname);
 
   if (isExpenseForm) {
-    const isEdit = isEditExpenseRoute(pathname);
-    const title = isEdit ? "Editar despesa" : "Lançar despesa";
+    const title = getMobileHeaderTitle(pathname);
 
     return (
       <header className="cc-mtop">
