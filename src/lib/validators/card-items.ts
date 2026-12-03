@@ -29,9 +29,11 @@ export type CardItemInput = z.infer<typeof cardItemSchema>;
 
 export const saveCardItemsSchema = z.object({
   expenseId: z.string().uuid("ID inválido"),
-  source: z.enum(["manual", "ocr"]),
+  source: z.enum(["manual", "ocr", "csv"]),
   items: z.array(cardItemSchema).min(1, "Marque ao menos um item.").max(500, "No máximo 500 itens por vez."),
 });
+
+export const cardExpenseIdSchema = z.string().uuid("ID inválido");
 
 export const updateCardItemSchema = z.object({
   id: z.string().uuid("ID inválido"),

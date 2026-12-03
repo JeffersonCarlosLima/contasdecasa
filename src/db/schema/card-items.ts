@@ -26,7 +26,7 @@ export const expenseItems = pgTable(
     installmentNumber: integer("installment_number"),
     installmentTotal: integer("installment_total"),
     categoryId: uuid("category_id").references(() => categories.id),
-    /** "manual" ou "ocr". */
+    /** "manual", "ocr" ou "csv". */
     source: text("source").notNull().default("manual"),
     createdByMemberId: uuid("created_by_member_id")
       .notNull()
