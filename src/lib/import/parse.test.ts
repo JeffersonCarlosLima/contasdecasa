@@ -281,6 +281,25 @@ describe("parseCsv", () => {
       expect(result.sample).toHaveLength(2);
       expect(result.sample?.[0]).toEqual(["2026-11-01", "Farmacia Popular", "45.90"]);
     });
+
+    it("ignora linhas de prólogo com menos de 2 campos não vazios até achar o cabeçalho real", () => {
+      const unknownCsv = [
+        "FATURA MENSAL BRADESCO;;",
+        "Cartao Final 1234;;",
+        "",
+        "Data Compra;Estabelecimento;Valor",
+        "15/11/2026;Padaria Central;45,90",
+        "16/11/2026;Supermercado;120,00",
+      ].join("\n");
+
+      const result = parseCsv(new TextEncoder().encode(unknownCsv));
+      expect(result.layout).toBe("desconhecido");
+      expect(result.headers).toEqual(["Data Compra", "Estabelecimento", "Valor"]);
+      expect(result.sample).toEqual([
+        ["15/11/2026", "Padaria Central", "45,90"],
+        ["16/11/2026", "Supermercado", "120,00"],
+      ]);
+    });
   });
 
   describe("tratamento de linhas inválidas", () => {

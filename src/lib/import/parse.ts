@@ -278,13 +278,14 @@ export function parseCsv(buffer: Uint8Array, mapping?: MappingConfig): ParseResu
   let headerIndex = -1;
   let headers: string[] = [];
 
-  for (let i = 0; i < Math.min(lines.length, 10); i++) {
+  for (let i = 0; i < Math.min(lines.length, 15); i++) {
     const l = lines[i]?.trim();
-    if (l) {
-      headerIndex = i;
-      headers = tokenizeCsvLine(l, sep);
-      break;
-    }
+    if (!l) continue;
+    const tokens = tokenizeCsvLine(l, sep);
+    if (tokens.filter((t) => t.trim() !== "").length < 2) continue;
+    headerIndex = i;
+    headers = tokens;
+    break;
   }
 
   const sample: string[][] = [];

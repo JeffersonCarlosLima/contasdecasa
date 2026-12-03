@@ -8,10 +8,14 @@ import { todayISO } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { reconcile } from "@/lib/card-items/reconcile";
 import type { CardItemRow } from "@/lib/card-items/queries";
+import { MappingStep } from "@/app/(app)/importar/_upload/MappingStep";
+import type { MappingConfig, NeedsMappingData } from "@/app/(app)/importar/_upload/types";
+import { saveMapping } from "@/app/(app)/importar/actions";
 import {
   deleteCardItem,
   saveCardItems,
   scanCardInvoice,
+  type ScanItemsResult,
   updateCardItem,
 } from "../itens-actions";
 
@@ -95,7 +99,8 @@ export function CardInvoiceItems({
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string | null; draft: Draft } | null>(null);
-  const [review, setReview] = useState<ReviewRow[] | null>(null);
+  const [review, setReview] = useState<{ source: "ocr" | "csv"; rows: ReviewRow[] } | null>(null);
+  const [needsMapping, setNeedsMapping] = useState<{ file: File; data: NeedsMappingData; error?: string } | null>(null);
   const [scanning, setScanning] = useState(false);
 
   const rec = reconcile(totalCents, items);
@@ -119,6 +124,36 @@ export function CardInvoiceItems({
     );
   }
 
+  function applyScanResult(r: ScanItemsResult, file: File) {
+    if (r.ok) {
+      setNeedsMapping(null);
+      setReview({
+        source: r.source,
+        rows: r.rows.map((x) => ({
+          key: newKey(),
+          purchaseDate: x.purchaseDate,
+          description: x.description,
+          amountCents: x.amountCents,
+          installmentNumber: x.installmentNumber,
+          installmentTotal: x.installmentTotal,
+          selected: x.selected && !x.duplicate,
+          duplicate: x.duplicate,
+          lowConfidence: x.lowConfidence,
+        })),
+      });
+      return;
+    }
+    if ("needsMapping" in r) {
+      setNeedsMapping({ file, data: { headers: r.headers, sample: r.sample } });
+      return;
+    }
+    if (needsMapping) {
+      setNeedsMapping({ ...needsMapping, error: r.error });
+    } else {
+      setError(r.error);
+    }
+  }
+
   async function onFile(file: File | undefined) {
     if (!file) return;
     setError(null);
@@ -128,20 +163,38 @@ export function CardInvoiceItems({
     const r = await scanCardInvoice(expenseId, fd).catch(() => ({ ok: false as const, error: "Não conseguimos ler a fatura. Lance os itens à mão." }));
     setScanning(false);
     if (fileRef.current) fileRef.current.value = "";
-    if (!r.ok) return setError(r.error);
-    setReview(r.rows.map((x) => ({ key: newKey(), purchaseDate: x.purchaseDate, description: x.description, amountCents: x.amountCents, installmentNumber: x.installmentNumber, installmentTotal: x.installmentTotal, selected: x.selected && !x.duplicate, duplicate: x.duplicate, lowConfidence: x.lowConfidence })));
+    applyScanResult(r, file);
+  }
+
+  async function handleMappingSubmit(config: MappingConfig, name: string) {
+    if (!needsMapping) return;
+    setScanning(true);
+    setNeedsMapping({ ...needsMapping, error: undefined });
+    const mapRes = await saveMapping({ name, config }).catch(() => ({ ok: false as const, error: "Não foi possível salvar o mapeamento." }));
+    if (!mapRes.ok) {
+      setScanning(false);
+      setNeedsMapping({ ...needsMapping, error: mapRes.error });
+      return;
+    }
+    const fd = new FormData();
+    fd.set("file", needsMapping.file);
+    fd.set("mappingId", mapRes.mappingId);
+    const r = await scanCardInvoice(expenseId, fd).catch(() => ({ ok: false as const, error: "Não conseguimos ler a fatura com este modelo." }));
+    setScanning(false);
+    applyScanResult(r, needsMapping.file);
   }
 
   function patchRow(key: string, patch: Partial<ReviewRow>) {
-    setReview((rows) => rows && rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+    setReview((prev) => prev && { ...prev, rows: prev.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) });
   }
 
-  const chosen = review?.filter((r) => r.selected) ?? [];
+  const chosen = review?.rows.filter((r) => r.selected) ?? [];
   const chosenTotal = chosen.reduce((s, r) => s + (r.amountCents ?? 0), 0);
 
   function confirmReview() {
+    if (!review) return;
     run(
-      () => saveCardItems({ expenseId, source: "ocr", items: chosen.map(toPayload) }),
+      () => saveCardItems({ expenseId, source: review.source, items: chosen.map(toPayload) }),
       () => setReview(null),
     );
   }
@@ -165,15 +218,15 @@ export function CardInvoiceItems({
           </p>
           <p className="cc-muted" style={{ margin: "4px 0 0", fontSize: 13 }}>Os itens não somam de novo no mês: só o total da fatura conta.</p>
         </div>
-        {canEdit && !review && (
+        {canEdit && !review && !needsMapping && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-start" }}>
             <button type="button" className="cc-btn cc-btn--secondary" style={{ minHeight: 40 }} disabled={pending || scanning} onClick={() => setEditing({ id: null, draft: emptyDraft() })}>
               Adicionar item
             </button>
             <button type="button" className="cc-btn cc-btn--primary" style={{ minHeight: 40 }} disabled={pending || scanning} onClick={() => fileRef.current?.click()}>
-              {scanning ? "Lendo a fatura…" : "Importar da fatura (PDF ou foto)"}
+              {scanning ? "Lendo a fatura…" : "Importar da fatura (PDF, foto ou CSV)"}
             </button>
-            <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
+            <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.csv,text/csv" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
           </div>
         )}
       </div>
@@ -190,11 +243,20 @@ export function CardInvoiceItems({
         </div>
       )}
 
-      {review ? (
+      {needsMapping && !review ? (
+        <MappingStep
+          headers={needsMapping.data.headers}
+          sample={needsMapping.data.sample}
+          onSubmit={handleMappingSubmit}
+          onBack={() => setNeedsMapping(null)}
+          isSubmitting={scanning}
+          error={needsMapping.error}
+        />
+      ) : review ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <p style={{ margin: 0 }}><strong>Revise os itens lidos.</strong> Corrija o que precisar e desmarque o que não for da fatura.</p>
           <ul className="cc-list" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-            {review.map((r) => (
+            {review.rows.map((r) => (
               <li key={r.key} style={{ padding: "var(--space-3) var(--space-4)", borderBottom: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 8 }}>
                 <label style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 40 }}>
                   <input type="checkbox" checked={r.selected} onChange={(e) => patchRow(r.key, { selected: e.target.checked })} />
@@ -206,7 +268,7 @@ export function CardInvoiceItems({
               </li>
             ))}
           </ul>
-          <p className="cc-muted" style={{ margin: 0 }}>{chosen.length} de {review.length} itens · {formatBRL(chosenTotal)}</p>
+          <p className="cc-muted" style={{ margin: 0 }}>{chosen.length} de {review.rows.length} itens · {formatBRL(chosenTotal)}</p>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <button type="button" className="cc-btn cc-btn--ghost" style={{ minHeight: 40 }} disabled={pending} onClick={() => setReview(null)}>Cancelar</button>
             <button type="button" className="cc-btn cc-btn--primary" style={{ minHeight: 40 }} disabled={pending || chosen.length === 0} onClick={confirmReview}>
