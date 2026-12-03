@@ -122,7 +122,10 @@ bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinge
   "cut -d= -f1 /DATA/Documents/projetos/contasdecasa/.env | grep -E '^(APP_|DATABASE_URL|BETTER_AUTH_|OCR_)' | sort"
 ```
 
-### 5. Build no Hostinger (`x86_64`), Migrate (`profile tools`) e `up` só do `app`
+### 5. Build no Hostinger (`x86_64`), Migrate (`profile tools`), trava de migrations e `up` só do `app`
+
+> [!IMPORTANT]
+> Sempre construa `app` e `migrate` juntos (`docker compose build app migrate` — **nunca** só `app`), pois o `Dockerfile` copia `drizzle/` para dentro da imagem `migrate` em tempo de build. Após o `migrate` e **antes** do `up -d`, a trava abaixo confere se o banco tem exatamente o mesmo número de migrations do `drizzle/meta/_journal.json` em disco; se divergir, aborta sem recriar o `app` (o container antigo segue no ar).
 
 ```bash
 bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinger.sh' '
@@ -130,6 +133,9 @@ bash '/home/jefferson/Documentos/Servidores/servidor/Servidor Hostinger/hostinge
   cd /DATA/Documents/projetos/contasdecasa
   docker compose build app migrate
   docker compose --profile tools run --rm migrate
+  DB_URL="$(awk -F= "\$1==\"DATABASE_URL\"{sub(/^[^=]*=/,\"\"); print; exit}" .env | tr -d "\r\"'\''")"
+  DB_NO_PROTO="${DB_URL#*://}"; DB_CREDS="${DB_NO_PROTO%%@*}"; DB_HOST_PATH="${DB_NO_PROTO#*@}"; DB_USER="${DB_CREDS%%:*}"; DB_PASS="${DB_CREDS#*:}"; DB_NAME="${DB_HOST_PATH#*/}"; DB_NAME="${DB_NAME%%\?*}"
+  EXP="$(python3 -c '\''import json; print(len(json.load(open("drizzle/meta/_journal.json"))["entries"]))'\'')" && APP="$(docker exec -e PGPASSWORD="$DB_PASS" postgresql-fafn-postgresql-1 psql -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT count(*) FROM drizzle.__drizzle_migrations")" && test "$APP" = "$EXP" || { echo "ABORT: migrations aplicadas ($APP) != journal ($EXP)" >&2; exit 1; }
   docker compose up -d --no-deps app
 '
 ```
