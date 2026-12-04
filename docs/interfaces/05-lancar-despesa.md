@@ -56,6 +56,19 @@ fora dele, como uma lista agrupada do iOS; no **desktop** continua um único car
 - Valor é o de **cada parcela** (decidido pelo design).
 - Parcelado gera as parcelas futuras no mesmo grupo; editar/excluir pergunta "Só esta" ou "Esta e as próximas".
 - Erro de valor: "Informe um valor maior que zero."
+- **Validação do formulário:** todos os campos obrigatórios ou inválidos mostram mensagem inline em pt-BR (`aria-invalid` e `aria-describedby`), um resumo no topo (`role="alert"`) e foco automático no primeiro campo com erro:
+  - Descrição vazia: "Descrição é obrigatória" (ou > 200 caracteres: "Descrição deve ter no máximo 200 caracteres.").
+  - Valor vazio ou `<= 0`: "Informe um valor maior que zero."
+  - Vencimento vazio ou inválido: "Data de vencimento é obrigatória" / "Data de vencimento inválida."
+  - Tipo de despesa não selecionado: "Selecione um tipo de despesa".
+  - Quem pagou vazio quando status = Pago: "Selecione quem pagou."
+  - Parcelas inválidas: "Parcela atual deve ser pelo menos 1", "Total de parcelas deve ser pelo menos 1", "A parcela atual não pode ser maior que o total de parcelas."
+  - Observação > 500 caracteres: "Observação deve ter no máximo 500 caracteres."
+- **Retorno da gravação e erros:**
+  - Só o botão clicado entra em estado de carregamento ("Lançando…" / "Salvando…"); se o envio passar de 10 s sem resposta, exibe o aviso `"Está demorando mais que o normal. Confira a lista de despesas antes de lançar de novo."` com link para `/despesas`, mantendo o envio ativo.
+  - Ao voltar para `/despesas` após criar/editar/excluir (`?salva=...`), a lista exibe um banner de sucesso (`role="status"`): `"Despesa lançada."`, `"N parcelas lançadas."`, `"Despesa recorrente lançada."`, `"Despesa atualizada."` ou `"Despesa excluída."`.
+  - Em **"Salvar e lançar outra"**, a confirmação aparece no topo do próprio formulário limpo (`"Despesa lançada. Você pode lançar outra."`, etc.).
+  - Em erro do servidor ou de rede, exibe alerta amigável no topo do formulário (`role="alert"`) mantendo tudo o que foi digitado.
 - Membro comum só edita as próprias e as da Família; admin/dono editam todas.
 - **Formas de pagamento e sugestão de fatura**: apenas formas ativas são listadas no formulário. Se a forma escolhida for um cartão com dia de fechamento e dia de vencimento, o sistema sugere o mês e o vencimento da despesa aplicando a regra da fatura a partir da data de hoje: compra com dia ≤ fechamento entra na fatura que fecha no mesmo mês, dia > fechamento na do mês seguinte; vencimento no mesmo mês do fechamento se vencimento > fechamento, senão no mês seguinte; dia inexistente ajustado ao último dia do mês; o mês da despesa (`reference_month`) é o mês do vencimento (ver detalhes e exemplos em `docs/specs/02-regras-calculo.md`). No formulário isso é apenas uma sugestão inicial e o usuário tem total liberdade para manter ou alterar os valores sugeridos. Cartão sem dias configurados mantém o comportamento padrão.
 

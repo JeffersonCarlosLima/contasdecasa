@@ -10,10 +10,12 @@ import { requireMember } from "@/lib/session";
 import { formatBRL } from "@/lib/money";
 import {
   ExpenseListView,
+  ExpenseResultBanner,
   ImportBatchBanner,
   ScanResultBanner,
   formatSplitNames,
   getBatchSummaryForPage,
+  parseExpenseSaveKind,
   type ScanSuccessKind,
   type ViewMode,
 } from "./_list";
@@ -46,6 +48,12 @@ export default async function DespesasPage({ searchParams }: DespesasPageProps) 
       ? scanCountRaw
       : undefined;
   const scanDuplicateWarning = sp.duplicada === "1";
+  const salvaKind = parseExpenseSaveKind(sp.salva);
+  const parcelasRaw = typeof sp.parcelas === "string" ? Number(sp.parcelas) : undefined;
+  const salvaInstallments =
+    parcelasRaw !== undefined && Number.isInteger(parcelasRaw) && parcelasRaw > 0
+      ? parcelasRaw
+      : undefined;
 
   const ocrEnabled = isOcrEnabled();
   const { familyId } = await requireMember();
@@ -75,6 +83,9 @@ export default async function DespesasPage({ searchParams }: DespesasPageProps) 
     <main className="cc-main">
       <div className="cc-wrap">
         {batchSummary && <ImportBatchBanner summary={batchSummary} />}
+        {salvaKind && (
+          <ExpenseResultBanner kind={salvaKind} installments={salvaInstallments} />
+        )}
         {scanParam && (
           <ScanResultBanner
             kind={scanParam}

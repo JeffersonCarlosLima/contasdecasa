@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { RECEIPT_RETENTION_DAYS } from "@/lib/receipt-retention";
-import { formatBytes, isAcceptableReceipt, RECEIPT_ACCEPT, RECEIPT_ERROR } from "./receipt-utils";
+import { formatBytes, getReceiptEmptyControl, isAcceptableReceipt, RECEIPT_ACCEPT, RECEIPT_ERROR } from "./receipt-utils";
 
 export interface ReceiptFieldProps {
   /** Comprovante já guardado (edição). */
@@ -87,15 +87,25 @@ export function ReceiptField({
             )}
           </span>
         </div>
+      ) : getReceiptEmptyControl(disabled) === "disabled-button" ? (
+        <button
+          type="button"
+          className="cc-receipt cc-receipt--empty"
+          disabled
+          aria-disabled="true"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2" />
+          </svg>
+          Anexar comprovante
+        </button>
       ) : (
-        !disabled && (
-          <label className="cc-receipt cc-receipt--empty" htmlFor={inputId}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M21 12.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2" />
-            </svg>
-            Anexar comprovante
-          </label>
-        )
+        <label className="cc-receipt cc-receipt--empty" htmlFor={inputId}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2" />
+          </svg>
+          Anexar comprovante
+        </label>
       )}
 
       {/* Escondido só visualmente: continua alcançável pelo teclado através do rótulo. */}

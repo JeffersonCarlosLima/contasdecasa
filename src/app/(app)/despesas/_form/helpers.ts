@@ -74,18 +74,39 @@ export interface ExpenseValidationInput {
   amountCents: number | null;
   dueDate: string;
   categoryId: string;
+  isPaid?: boolean;
+  paidByMemberId?: string | null;
   isInstallment: boolean;
   installmentCurrent: number | "";
   installmentTotal: number | "";
+  notes?: string;
 }
+
+export const EXPENSE_FIELD_ORDER = [
+  "description",
+  "amount",
+  "dueDate",
+  "categoryId",
+  "paidByMemberId",
+  "installmentCurrent",
+  "installmentTotal",
+  "notes",
+] as const;
+
+export type ExpenseFieldKey = (typeof EXPENSE_FIELD_ORDER)[number];
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function validateExpenseForm(
   input: ExpenseValidationInput
 ): Record<string, string> {
   const errors: Record<string, string> = {};
 
-  if (!input.description.trim()) {
+  const trimmedDesc = input.description.trim();
+  if (!trimmedDesc) {
     errors.description = "Descrição é obrigatória";
+  } else if (trimmedDesc.length > 200) {
+    errors.description = "Descrição deve ter no máximo 200 caracteres.";
   }
 
   if (input.amountCents === null || input.amountCents <= 0) {
@@ -94,10 +115,16 @@ export function validateExpenseForm(
 
   if (!input.dueDate) {
     errors.dueDate = "Data de vencimento é obrigatória";
+  } else if (!ISO_DATE_RE.test(input.dueDate)) {
+    errors.dueDate = "Data de vencimento inválida.";
   }
 
   if (!input.categoryId) {
     errors.categoryId = "Selecione um tipo de despesa";
+  }
+
+  if (input.isPaid && !input.paidByMemberId) {
+    errors.paidByMemberId = "Selecione quem pagou.";
   }
 
   if (input.isInstallment) {
@@ -115,7 +142,31 @@ export function validateExpenseForm(
     }
   }
 
+  if (input.notes && input.notes.trim().length > 500) {
+    errors.notes = "Observação deve ter no máximo 500 caracteres.";
+  }
+
   return errors;
+}
+
+export function getFirstErrorField(
+  errors: Record<string, string | undefined>
+): ExpenseFieldKey | null {
+  for (const key of EXPENSE_FIELD_ORDER) {
+    if (errors[key]) return key;
+  }
+  return null;
+}
+
+export function getValidationSummary(
+  errors: Record<string, string | undefined>
+): string[] {
+  const messages: string[] = [];
+  for (const key of EXPENSE_FIELD_ORDER) {
+    const msg = errors[key];
+    if (msg) messages.push(msg);
+  }
+  return messages;
 }
 
 export function filterAvailablePaymentMethods(
@@ -153,5 +204,32 @@ export function suggestCardDueDateAndMonth(args: {
   return {
     dueDate: args.dueDateManuallyEdited ? undefined : invoice.dueDate,
     referenceMonth: invoice.referenceMonth.slice(0, 7),
+  };
+}
+
+export const SLOW_SUBMIT_NOTICE_MS = 10_000;
+
+export type SubmitActionType = "saveAndClose" | "saveAndNew";
+
+/** Só o botão clicado exibe rótulo de carregamento; o outro permanece com o texto normal. */
+export function getExpenseSubmitLabels(args: {
+  isEdit: boolean;
+  submitting: boolean;
+  activeSubmitType: SubmitActionType | null;
+}): { saveAndNew: string; saveAndClose: string } {
+  const { isEdit, submitting, activeSubmitType } = args;
+  return {
+    saveAndNew:
+      submitting && activeSubmitType === "saveAndNew"
+        ? "Salvando…"
+        : "Salvar e lançar outra",
+    saveAndClose:
+      submitting && activeSubmitType === "saveAndClose"
+        ? isEdit
+          ? "Salvando…"
+          : "Lançando…"
+        : isEdit
+        ? "Salvar despesa"
+        : "Lançar despesa",
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, isAcceptableReceipt, RECEIPT_MAX_BYTES } from "./receipt-utils";
+import { formatBytes, getReceiptEmptyControl, isAcceptableReceipt, RECEIPT_MAX_BYTES } from "./receipt-utils";
 
 function file(type: string, size: number) {
   return new File([new Uint8Array(size)], "x", { type });
@@ -24,5 +24,11 @@ describe("comprovante: validação no navegador", () => {
     expect(formatBytes(840)).toBe("1 KB");
     expect(formatBytes(150 * 1024)).toBe("150 KB");
     expect(formatBytes(2.5 * 1024 * 1024)).toBe("2,5 MB");
+  });
+
+  it("mantém 'Anexar comprovante' visível como botão desabilitado durante o envio", () => {
+    expect(getReceiptEmptyControl(true)).toBe("disabled-button");
+    expect(getReceiptEmptyControl(false)).toBe("label");
+    expect(getReceiptEmptyControl(undefined)).toBe("label");
   });
 });
