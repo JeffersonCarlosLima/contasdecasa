@@ -349,7 +349,7 @@ describe("Helpers do Formulário de Despesas (06/tela-lancar-despesa)", () => {
         saveAndClose: "Salvando…",
       });
 
-      expect(SLOW_SUBMIT_NOTICE_MS).toBe(30_000);
+      expect(SLOW_SUBMIT_NOTICE_MS).toBe(10_000);
     });
   });
 

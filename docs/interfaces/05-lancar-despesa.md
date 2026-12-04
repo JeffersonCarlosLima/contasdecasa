@@ -65,7 +65,7 @@ fora dele, como uma lista agrupada do iOS; no **desktop** continua um único car
   - Parcelas inválidas: "Parcela atual deve ser pelo menos 1", "Total de parcelas deve ser pelo menos 1", "A parcela atual não pode ser maior que o total de parcelas."
   - Observação > 500 caracteres: "Observação deve ter no máximo 500 caracteres."
 - **Retorno da gravação e erros:**
-  - Só o botão clicado entra em estado de carregamento ("Lançando…" / "Salvando…"); se o envio passar de 30 s sem resposta, exibe o aviso `"Está demorando mais que o normal. Confira a lista de despesas antes de lançar de novo."` com link para `/despesas`, mantendo o envio ativo.
+  - Só o botão clicado entra em estado de carregamento ("Lançando…" / "Salvando…"); se o envio passar de 10 s sem resposta, exibe o aviso `"Está demorando mais que o normal. Confira a lista de despesas antes de lançar de novo."` com link para `/despesas`, mantendo o envio ativo.
   - Ao voltar para `/despesas` após criar/editar/excluir (`?salva=...`), a lista exibe um banner de sucesso (`role="status"`): `"Despesa lançada."`, `"N parcelas lançadas."`, `"Despesa recorrente lançada."`, `"Despesa atualizada."` ou `"Despesa excluída."`.
   - Em **"Salvar e lançar outra"**, a confirmação aparece no topo do próprio formulário limpo (`"Despesa lançada. Você pode lançar outra."`, etc.).
   - Em erro do servidor ou de rede, exibe alerta amigável no topo do formulário (`role="alert"`) mantendo tudo o que foi digitado.

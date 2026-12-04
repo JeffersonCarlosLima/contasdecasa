@@ -964,7 +964,7 @@ export function ExpenseForm({
             style={{
               fontSize: 14,
               padding: "12px 16px",
-              backgroundColor: "var(--surface-sunken, #edeae2)",
+              backgroundColor: "var(--surface-sunken)",
               borderRadius: "var(--radius-md, 8px)",
             }}
           >

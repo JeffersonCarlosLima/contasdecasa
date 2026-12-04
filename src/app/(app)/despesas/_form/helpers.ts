@@ -207,7 +207,7 @@ export function suggestCardDueDateAndMonth(args: {
   };
 }
 
-export const SLOW_SUBMIT_NOTICE_MS = 30_000;
+export const SLOW_SUBMIT_NOTICE_MS = 10_000;
 
 export type SubmitActionType = "saveAndClose" | "saveAndNew";
 
