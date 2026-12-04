@@ -5,6 +5,8 @@ import {
   formatInstallmentCaption,
   formatParticipantsText,
   getExpenseSubmitLabels,
+  getFirstErrorField,
+  getValidationSummary,
   SLOW_SUBMIT_NOTICE_MS,
   suggestCardDueDateAndMonth,
   validateExpenseForm,
@@ -348,6 +350,48 @@ describe("Helpers do Formulário de Despesas (06/tela-lancar-despesa)", () => {
       });
 
       expect(SLOW_SUBMIT_NOTICE_MS).toBe(30_000);
+    });
+  });
+
+  describe("validação completa, foco e resumo", () => {
+    it("valida limites de descrição, data, quem pagou e observação", () => {
+      const errors = validateExpenseForm({
+        description: "a".repeat(201),
+        amountCents: 1000,
+        dueDate: "03/12/2026",
+        categoryId: "cat-1",
+        isPaid: true,
+        paidByMemberId: null,
+        isInstallment: false,
+        installmentCurrent: 1,
+        installmentTotal: 2,
+        notes: "b".repeat(501),
+      });
+
+      expect(errors.description).toBe("Descrição deve ter no máximo 200 caracteres.");
+      expect(errors.dueDate).toBe("Data de vencimento inválida.");
+      expect(errors.paidByMemberId).toBe("Selecione quem pagou.");
+      expect(errors.notes).toBe("Observação deve ter no máximo 500 caracteres.");
+    });
+
+    it("retorna o primeiro campo com erro e o resumo ordenado", () => {
+      const errors = validateExpenseForm({
+        description: "Luz",
+        amountCents: 0,
+        dueDate: "2026-12-03",
+        categoryId: "",
+        isInstallment: false,
+        installmentCurrent: 1,
+        installmentTotal: 2,
+      });
+
+      expect(getFirstErrorField(errors)).toBe("amount");
+      expect(getValidationSummary(errors)).toEqual([
+        "Informe um valor maior que zero.",
+        "Selecione um tipo de despesa",
+      ]);
+      expect(getFirstErrorField({})).toBeNull();
+      expect(getValidationSummary({})).toEqual([]);
     });
   });
 });

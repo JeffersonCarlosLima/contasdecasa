@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type Ref } from "react";
 import { formatBRL, parseBRL } from "@/lib/money";
 import { cx } from "./cx";
 
@@ -13,10 +13,11 @@ export interface MoneyInputProps {
   hint?: string;
   error?: string;
   disabled?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
 }
 
 /** Campo R$ com rótulo sempre visível. Guarda e envia centavos inteiros. */
-export function MoneyInput({ label, value, onChange, name, hint, error, disabled }: MoneyInputProps) {
+export function MoneyInput({ label, value, onChange, name, hint, error, disabled, inputRef }: MoneyInputProps) {
   const id = useId();
   const fmt = (c: number | null) => (c === null ? "" : formatBRL(c).replace("R$ ", ""));
   const [text, setText] = useState(fmt(value));
@@ -26,6 +27,7 @@ export function MoneyInput({ label, value, onChange, name, hint, error, disabled
       <span className={cx("cc-input", error && "cc-input--error")}>
         <span className="cc-input__prefix">R$</span>
         <input
+          ref={inputRef}
           id={id}
           inputMode="decimal"
           disabled={disabled}

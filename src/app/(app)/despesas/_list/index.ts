@@ -8,5 +8,7 @@ export * from "./ExpenseListView";
 export * from "./ImportBatchBanner";
 export * from "./ScanResultBanner";
 export * from "./scan-banner-utils";
+export * from "./ExpenseResultBanner";
+export * from "./expense-banner-utils";
 export * from "./batch-summary";
 

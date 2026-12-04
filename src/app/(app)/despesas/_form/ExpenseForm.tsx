@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CategoryChip } from "@/components/ui/CategoryChip";
@@ -15,13 +15,20 @@ import type { SaveExpenseInput } from "@/lib/validators/despesas";
 import { ReceiptField } from "./ReceiptField";
 import { ScopeModal, type ScopeActionType } from "./ScopeModal";
 import {
+  buildExpenseSavedRedirect,
+  getExpenseSaveMessage,
+} from "../_list/expense-banner-utils";
+import {
   filterAvailablePaymentMethods,
   formatFamilyHint,
   formatInstallmentCaption,
   getExpenseSubmitLabels,
+  getFirstErrorField,
+  getValidationSummary,
   SLOW_SUBMIT_NOTICE_MS,
   suggestCardDueDateAndMonth,
   validateExpenseForm,
+  type ExpenseFieldKey,
 } from "./helpers";
 import type { ExpenseFormProps } from "./types";
 
@@ -43,6 +50,19 @@ export function ExpenseForm({
   const descId = useId();
   const dateId = useId();
   const notesId = useId();
+  const categoryGroupId = useId();
+  const paidById = useId();
+  const instCurrentId = useId();
+  const instTotalId = useId();
+
+  const descRef = useRef<HTMLInputElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
+  const categoryRef = useRef<HTMLDivElement>(null);
+  const paidByRef = useRef<HTMLSelectElement>(null);
+  const instCurrentRef = useRef<HTMLInputElement>(null);
+  const instTotalRef = useRef<HTMLInputElement>(null);
+  const notesRef = useRef<HTMLInputElement>(null);
 
   const isEdit = mode === "edit";
   const effectiveMonth = initialExpense
@@ -172,18 +192,45 @@ export function ExpenseForm({
     }
   };
 
+  const focusErrorField = (field: ExpenseFieldKey | null) => {
+    if (!field) return;
+    const map: Record<ExpenseFieldKey, HTMLElement | null> = {
+      description: descRef.current,
+      amount: amountRef.current,
+      dueDate: dateRef.current,
+      categoryId: categoryRef.current,
+      paidByMemberId: paidByRef.current,
+      installmentCurrent: instCurrentRef.current,
+      installmentTotal: instTotalRef.current,
+      notes: notesRef.current,
+    };
+    const target = map[field];
+    if (target) {
+      target.focus();
+      target.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    }
+  };
+
   const validateForm = (): boolean => {
     const nextErrors = validateExpenseForm({
       description,
       amountCents,
       dueDate,
       categoryId,
+      isPaid,
+      paidByMemberId,
       isInstallment,
       installmentCurrent,
       installmentTotal,
+      notes,
     });
     setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
+    const firstField = getFirstErrorField(nextErrors);
+    if (firstField) {
+      focusErrorField(firstField);
+      return false;
+    }
+    return true;
   };
 
   const executeSave = (scope: "esta" | "proximas" = "esta", submitType: "saveAndClose" | "saveAndNew" = "saveAndClose") => {
@@ -245,7 +292,17 @@ export function ExpenseForm({
         }
 
         if (submitType === "saveAndNew") {
-          setSuccessMessage("Despesa lançada com sucesso! Você pode lançar outra.");
+          const kind =
+            isInstallment && typeof installmentTotal === "number" && installmentTotal > 1
+              ? "parcelada"
+              : isRecurring
+              ? "recorrente"
+              : "criada";
+          const msg = getExpenseSaveMessage(
+            kind,
+            typeof installmentTotal === "number" ? installmentTotal : undefined
+          );
+          setSuccessMessage(`${msg} Você pode lançar outra.`);
           setDescription("");
           setAmountCents(null);
           setDueDate(defaultDueDate);
@@ -261,10 +318,18 @@ export function ExpenseForm({
           setErrors({});
           window.scrollTo({ top: 0, behavior: "smooth" });
         } else {
-          router.push(`/despesas?mes=${month}`);
+          router.push(
+            buildExpenseSavedRedirect({
+              month,
+              isEdit,
+              isInstallment,
+              installmentTotal,
+              isRecurring,
+            })
+          );
         }
-      } catch (err) {
-        setServerError(err instanceof Error ? err.message : "Ocorreu um erro ao salvar a despesa.");
+      } catch {
+        setServerError("Não foi possível salvar a despesa. Confira sua conexão e tente novamente.");
       } finally {
         setActiveSubmitType(null);
       }
@@ -301,9 +366,9 @@ export function ExpenseForm({
           setServerError(result.error);
           return;
         }
-        router.push(`/despesas?mes=${month}`);
-      } catch (err) {
-        setServerError(err instanceof Error ? err.message : "Ocorreu um erro ao excluir a despesa.");
+        router.push(`/despesas?mes=${month}&salva=excluida`);
+      } catch {
+        setServerError("Não foi possível excluir a despesa. Confira sua conexão e tente novamente.");
       }
     });
   };
@@ -322,6 +387,7 @@ export function ExpenseForm({
     submitting,
     activeSubmitType,
   });
+  const validationMessages = getValidationSummary(errors);
 
   const backHref = `/despesas?mes=${effectiveMonth}`;
 
@@ -380,6 +446,27 @@ export function ExpenseForm({
           }}
         >
           {serverError}
+        </div>
+      )}
+
+      {validationMessages.length > 0 && (
+        <div
+          role="alert"
+          className="cc-field__hint cc-field__hint--error"
+          style={{
+            fontSize: 14,
+            padding: "12px 16px",
+            backgroundColor: "var(--danger-soft)",
+            borderRadius: "var(--radius-md, 8px)",
+            marginBottom: "var(--space-3)",
+          }}
+        >
+          <strong>Confira os campos destacados antes de continuar:</strong>
+          <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
+            {validationMessages.map((msg) => (
+              <li key={msg}>{msg}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -447,10 +534,13 @@ export function ExpenseForm({
             <span className="cc-field__label">Descrição</span>
             <span className={cx("cc-input", errors.description && "cc-input--error")}>
               <input
+                ref={descRef}
                 id={descId}
                 className="cc-input__text"
                 value={description}
                 disabled={!canEdit || submitting}
+                aria-invalid={Boolean(errors.description)}
+                aria-describedby={errors.description ? `${descId}-error` : undefined}
                 onChange={(e) => {
                   setDescription(e.target.value);
                   if (errors.description) {
@@ -461,13 +551,14 @@ export function ExpenseForm({
               />
             </span>
             {errors.description && (
-              <span className="cc-field__hint cc-field__hint--error" role="alert">
+              <span id={`${descId}-error`} className="cc-field__hint cc-field__hint--error" role="alert">
                 {errors.description}
               </span>
             )}
           </label>
 
           <MoneyInput
+            inputRef={amountRef}
             label="Valor"
             value={amountCents}
             disabled={!canEdit || submitting}
@@ -485,11 +576,14 @@ export function ExpenseForm({
             <span className="cc-field__label">Vencimento</span>
             <span className={cx("cc-input", errors.dueDate && "cc-input--error")}>
               <input
+                ref={dateRef}
                 id={dateId}
                 className="cc-input__text"
                 type="date"
                 value={dueDate}
                 disabled={!canEdit || submitting}
+                aria-invalid={Boolean(errors.dueDate)}
+                aria-describedby={errors.dueDate ? `${dateId}-error` : undefined}
                 onChange={(e) => {
                   setDueDate(e.target.value);
                   setDueDateManuallyEdited(true);
@@ -504,7 +598,7 @@ export function ExpenseForm({
               />
             </span>
             {errors.dueDate && (
-              <span className="cc-field__hint cc-field__hint--error" role="alert">
+              <span id={`${dateId}-error`} className="cc-field__hint cc-field__hint--error" role="alert">
                 {errors.dueDate}
               </span>
             )}
@@ -529,7 +623,15 @@ export function ExpenseForm({
           <legend className="cc-field__label" style={{ marginBottom: 8 }}>
             Tipo de despesa
           </legend>
-          <div className="cc-filters" role="radiogroup" aria-label="Tipo de despesa">
+          <div
+            ref={categoryRef}
+            tabIndex={-1}
+            className="cc-filters"
+            role="radiogroup"
+            aria-label="Tipo de despesa"
+            aria-invalid={Boolean(errors.categoryId)}
+            aria-describedby={errors.categoryId ? `${categoryGroupId}-error` : undefined}
+          >
             {categories.map((cat) => (
               <CategoryChip
                 key={cat.id}
@@ -562,7 +664,7 @@ export function ExpenseForm({
             </Link>
           </div>
           {errors.categoryId && (
-            <span className="cc-field__hint cc-field__hint--error" role="alert">
+            <span id={`${categoryGroupId}-error`} className="cc-field__hint cc-field__hint--error" role="alert">
               {errors.categoryId}
             </span>
           )}
@@ -661,14 +763,23 @@ export function ExpenseForm({
 
           {/* Só aparece quando a despesa está paga: menos campos inúteis na tela. */}
           {isPaid && (
-          <label className="cc-field">
+          <label className="cc-field" htmlFor={paidById}>
             <span className="cc-field__label">Quem pagou</span>
             <select
+              ref={paidByRef}
+              id={paidById}
               className="cc-select"
               style={{ height: 44 }}
               disabled={!canEdit || submitting}
               value={paidByMemberId ?? ""}
-              onChange={(e) => setPaidByMemberId(e.target.value || null)}
+              aria-invalid={Boolean(errors.paidByMemberId)}
+              aria-describedby={errors.paidByMemberId ? `${paidById}-error` : undefined}
+              onChange={(e) => {
+                setPaidByMemberId(e.target.value || null);
+                if (errors.paidByMemberId) {
+                  setErrors((prev) => ({ ...prev, paidByMemberId: undefined }));
+                }
+              }}
             >
               <option value="" disabled>
                 Selecione quem pagou
@@ -679,6 +790,11 @@ export function ExpenseForm({
                 </option>
               ))}
             </select>
+            {errors.paidByMemberId && (
+              <span id={`${paidById}-error`} className="cc-field__hint cc-field__hint--error" role="alert">
+                {errors.paidByMemberId}
+              </span>
+            )}
           </label>
           )}
 
@@ -724,14 +840,18 @@ export function ExpenseForm({
           {isInstallment && (
             <>
               <div className="cc-form">
-                <label className="cc-field">
+                <label className="cc-field" htmlFor={instCurrentId}>
                   <span className="cc-field__label">Parcela atual</span>
                   <span className={cx("cc-input", errors.installmentCurrent && "cc-input--error")}>
                     <input
+                      ref={instCurrentRef}
+                      id={instCurrentId}
                       className="cc-input__text"
                       inputMode="numeric"
                       value={installmentCurrent}
                       disabled={!canEdit || submitting}
+                      aria-invalid={Boolean(errors.installmentCurrent)}
+                      aria-describedby={errors.installmentCurrent ? `${instCurrentId}-error` : undefined}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
                         setInstallmentCurrent(isNaN(val) ? "" : Math.max(1, val));
@@ -742,20 +862,24 @@ export function ExpenseForm({
                     />
                   </span>
                   {errors.installmentCurrent && (
-                    <span className="cc-field__hint cc-field__hint--error" role="alert">
+                    <span id={`${instCurrentId}-error`} className="cc-field__hint cc-field__hint--error" role="alert">
                       {errors.installmentCurrent}
                     </span>
                   )}
                 </label>
 
-                <label className="cc-field">
+                <label className="cc-field" htmlFor={instTotalId}>
                   <span className="cc-field__label">Total de parcelas</span>
                   <span className={cx("cc-input", errors.installmentTotal && "cc-input--error")}>
                     <input
+                      ref={instTotalRef}
+                      id={instTotalId}
                       className="cc-input__text"
                       inputMode="numeric"
                       value={installmentTotal}
                       disabled={!canEdit || submitting}
+                      aria-invalid={Boolean(errors.installmentTotal)}
+                      aria-describedby={errors.installmentTotal ? `${instTotalId}-error` : undefined}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
                         setInstallmentTotal(isNaN(val) ? "" : Math.max(1, val));
@@ -766,7 +890,7 @@ export function ExpenseForm({
                     />
                   </span>
                   {errors.installmentTotal && (
-                    <span className="cc-field__hint cc-field__hint--error" role="alert">
+                    <span id={`${instTotalId}-error`} className="cc-field__hint cc-field__hint--error" role="alert">
                       {errors.installmentTotal}
                     </span>
                   )}
@@ -805,17 +929,30 @@ export function ExpenseForm({
         <div className="cc-expform__group">
         <label className="cc-field cc-field--full" htmlFor={notesId}>
           <span className="cc-field__label cc-sr-only">Observação (opcional)</span>
-          <span className="cc-input">
+          <span className={cx("cc-input", errors.notes && "cc-input--error")}>
             <input
+              ref={notesRef}
               id={notesId}
               className="cc-input__text"
               value={notes}
               disabled={!canEdit || submitting}
-              onChange={(e) => setNotes(e.target.value)}
+              aria-invalid={Boolean(errors.notes)}
+              aria-describedby={errors.notes ? `${notesId}-error` : undefined}
+              onChange={(e) => {
+                setNotes(e.target.value);
+                if (errors.notes) {
+                  setErrors((prev) => ({ ...prev, notes: undefined }));
+                }
+              }}
               placeholder="Ex.: inclui seguro"
               maxLength={500}
             />
           </span>
+          {errors.notes && (
+            <span id={`${notesId}-error`} className="cc-field__hint cc-field__hint--error" role="alert">
+              {errors.notes}
+            </span>
+          )}
         </label>
         </div>
         </section>
