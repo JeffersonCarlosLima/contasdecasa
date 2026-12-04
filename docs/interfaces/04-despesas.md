@@ -24,6 +24,13 @@ Quando a tela é aberta após a confirmação de um lote de importação (com pa
    **Todos os tipos** (categorias da família).
 2. Linha 2 (chips de membros, `role=group`): **Todos** · um chip por membro (avatar + nome) · **Família**.
 
+## Celular: topo e filtros compactos (2026-12-03, `≤ 760px`)
+
+Mudança de layout só no celular (desktop inalterado), para a lista aparecer sem rolar tanto:
+
+- Topo (`.cc-actions--top`): `MonthSwitcher` em largura total; abaixo, **Importar extrato** e **Escanear** (rótulo curto, `aria-label` completo) lado a lado em duas colunas iguais, altura 44px. Sem OCR configurado, só **Importar extrato**, em largura total. O botão "Escanear" deixou de ter linha própria acima dos filtros.
+- Filtros: **Por pessoa | Por data** em largura total; **status** e **tipo** lado a lado em duas colunas iguais; chips de membros em **uma única linha com rolagem horizontal** (sem barra visível, alvos de 40px).
+
 ## Lista — Por pessoa
 
 Uma seção por membro (todos que existem, mesmo sem despesas) + seção **Família**.

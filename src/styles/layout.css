@@ -59,6 +59,7 @@
 .cc-table .num { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
 .cc-table th .cc-check,
 .cc-table td .cc-check { display:inline-flex; align-items:center; justify-content:center; min-width:40px; min-height:40px; margin:0; }
+.cc-filterbar { display:flex; flex-direction:column; gap:12px; }
 .cc-filters { display:flex; flex-wrap:wrap; gap:var(--space-2); align-items:center; }
 .cc-select { height:40px; padding:0 var(--space-3); border:1px solid var(--line-strong); border-radius:var(--radius-md); background:var(--surface-raised); color:var(--ink); font:500 14px/20px var(--font-sans); }
 
@@ -105,6 +106,18 @@
   .cc-btn--sm { min-height:40px; }
   .cc-month__btn { width:44px; height:44px; min-width:44px; min-height:44px; }
   .cc-chip { min-height:40px; }
+  /* Despesas no celular: topo e filtros compactos (mês; ações lado a lado; selects lado a lado; chips em 1 linha rolável) */
+  .cc-actions--top { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-2); width:100%; }
+  .cc-actions--top .cc-month { grid-column:1 / -1; display:flex; justify-content:space-between; }
+  .cc-actions--top .cc-month__label { flex:1; }
+  .cc-actions--top .cc-btn { min-height:44px; padding:0 var(--space-3); text-decoration:none; }
+  .cc-actions--top .cc-span-sm { grid-column:1 / -1; }
+  .cc-top { gap:var(--space-3); }
+  .cc-filterbar__selects { display:grid; grid-template-columns:1fr 1fr; width:100%; }
+  .cc-filterbar__selects .cc-select { min-width:0; width:100%; }
+  .cc-filterbar__chips { flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; scrollbar-width:none; margin-inline:calc(-1 * var(--space-4)); padding-inline:var(--space-4); }
+  .cc-filterbar__chips::-webkit-scrollbar { display:none; }
+  .cc-filterbar__chips .cc-chip { flex:none; scroll-snap-align:start; white-space:nowrap; }
 }
 @media (min-width: 761px) and (min-height: 501px),
        (min-width: 761px) and (orientation: portrait),
