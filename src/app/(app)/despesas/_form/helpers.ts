@@ -155,3 +155,30 @@ export function suggestCardDueDateAndMonth(args: {
     referenceMonth: invoice.referenceMonth.slice(0, 7),
   };
 }
+
+export const SLOW_SUBMIT_NOTICE_MS = 30_000;
+
+export type SubmitActionType = "saveAndClose" | "saveAndNew";
+
+/** Só o botão clicado exibe rótulo de carregamento; o outro permanece com o texto normal. */
+export function getExpenseSubmitLabels(args: {
+  isEdit: boolean;
+  submitting: boolean;
+  activeSubmitType: SubmitActionType | null;
+}): { saveAndNew: string; saveAndClose: string } {
+  const { isEdit, submitting, activeSubmitType } = args;
+  return {
+    saveAndNew:
+      submitting && activeSubmitType === "saveAndNew"
+        ? "Salvando…"
+        : "Salvar e lançar outra",
+    saveAndClose:
+      submitting && activeSubmitType === "saveAndClose"
+        ? isEdit
+          ? "Salvando…"
+          : "Lançando…"
+        : isEdit
+        ? "Salvar despesa"
+        : "Lançar despesa",
+  };
+}

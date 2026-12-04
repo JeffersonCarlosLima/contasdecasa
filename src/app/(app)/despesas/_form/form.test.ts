@@ -4,6 +4,8 @@ import {
   formatFamilyHint,
   formatInstallmentCaption,
   formatParticipantsText,
+  getExpenseSubmitLabels,
+  SLOW_SUBMIT_NOTICE_MS,
   suggestCardDueDateAndMonth,
   validateExpenseForm,
 } from "./helpers";
@@ -292,6 +294,60 @@ describe("Helpers do Formulário de Despesas (06/tela-lancar-despesa)", () => {
       });
 
       expect(result).toBeNull();
+    });
+  });
+
+  describe("getExpenseSubmitLabels", () => {
+    it("mostra carregamento só no botão 'Lançar despesa' quando saveAndClose é clicado", () => {
+      expect(
+        getExpenseSubmitLabels({
+          isEdit: false,
+          submitting: true,
+          activeSubmitType: "saveAndClose",
+        })
+      ).toEqual({
+        saveAndNew: "Salvar e lançar outra",
+        saveAndClose: "Lançando…",
+      });
+    });
+
+    it("mostra carregamento só no botão 'Salvar e lançar outra' quando saveAndNew é clicado", () => {
+      expect(
+        getExpenseSubmitLabels({
+          isEdit: false,
+          submitting: true,
+          activeSubmitType: "saveAndNew",
+        })
+      ).toEqual({
+        saveAndNew: "Salvando…",
+        saveAndClose: "Lançar despesa",
+      });
+    });
+
+    it("mantém textos padrão fora de envio e usa 'Salvando…' na edição", () => {
+      expect(
+        getExpenseSubmitLabels({
+          isEdit: false,
+          submitting: false,
+          activeSubmitType: null,
+        })
+      ).toEqual({
+        saveAndNew: "Salvar e lançar outra",
+        saveAndClose: "Lançar despesa",
+      });
+
+      expect(
+        getExpenseSubmitLabels({
+          isEdit: true,
+          submitting: true,
+          activeSubmitType: "saveAndClose",
+        })
+      ).toEqual({
+        saveAndNew: "Salvar e lançar outra",
+        saveAndClose: "Salvando…",
+      });
+
+      expect(SLOW_SUBMIT_NOTICE_MS).toBe(30_000);
     });
   });
 });

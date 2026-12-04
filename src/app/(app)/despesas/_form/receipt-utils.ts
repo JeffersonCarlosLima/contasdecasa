@@ -11,3 +11,8 @@ export function formatBytes(bytes: number): string {
 export function isAcceptableReceipt(file: File): boolean {
   return file.size > 0 && file.size <= RECEIPT_MAX_BYTES && RECEIPT_ACCEPT.split(",").includes(file.type);
 }
+
+/** Durante o envio ou quando sem permissão, mantém o controle visível como botão desabilitado. */
+export function getReceiptEmptyControl(disabled?: boolean): "disabled-button" | "label" {
+  return disabled ? "disabled-button" : "label";
+}

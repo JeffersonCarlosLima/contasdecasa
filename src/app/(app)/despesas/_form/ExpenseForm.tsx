@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CategoryChip } from "@/components/ui/CategoryChip";
@@ -18,6 +18,8 @@ import {
   filterAvailablePaymentMethods,
   formatFamilyHint,
   formatInstallmentCaption,
+  getExpenseSubmitLabels,
+  SLOW_SUBMIT_NOTICE_MS,
   suggestCardDueDateAndMonth,
   validateExpenseForm,
 } from "./helpers";
@@ -97,6 +99,20 @@ export function ExpenseForm({
   const [serverError, setServerError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSubmitting, startTransition] = useTransition();
+  const [activeSubmitType, setActiveSubmitType] = useState<"saveAndClose" | "saveAndNew" | null>(null);
+  const [slowSubmitNotice, setSlowSubmitNotice] = useState(false);
+  const submitting = isSubmitting || activeSubmitType !== null;
+
+  useEffect(() => {
+    if (!submitting) {
+      setSlowSubmitNotice(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setSlowSubmitNotice(true);
+    }, SLOW_SUBMIT_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [submitting]);
 
   // Scope modal state
   const isSequence = Boolean(initialExpense?.installment || initialExpense?.recurring);
@@ -198,6 +214,7 @@ export function ExpenseForm({
       scope,
     };
 
+    setActiveSubmitType(submitType);
     startTransition(async () => {
       try {
         const result = await saveExpense(payload, scope);
@@ -248,6 +265,8 @@ export function ExpenseForm({
         }
       } catch (err) {
         setServerError(err instanceof Error ? err.message : "Ocorreu um erro ao salvar a despesa.");
+      } finally {
+        setActiveSubmitType(null);
       }
     });
   };
@@ -297,6 +316,12 @@ export function ExpenseForm({
       executeDelete(scope);
     }
   };
+
+  const submitLabels = getExpenseSubmitLabels({
+    isEdit,
+    submitting,
+    activeSubmitType,
+  });
 
   const backHref = `/despesas?mes=${effectiveMonth}`;
 
@@ -425,7 +450,7 @@ export function ExpenseForm({
                 id={descId}
                 className="cc-input__text"
                 value={description}
-                disabled={!canEdit || isSubmitting}
+                disabled={!canEdit || submitting}
                 onChange={(e) => {
                   setDescription(e.target.value);
                   if (errors.description) {
@@ -445,7 +470,7 @@ export function ExpenseForm({
           <MoneyInput
             label="Valor"
             value={amountCents}
-            disabled={!canEdit || isSubmitting}
+            disabled={!canEdit || submitting}
             hint="Valor de cada parcela."
             error={errors.amount}
             onChange={(cents) => {
@@ -464,7 +489,7 @@ export function ExpenseForm({
                 className="cc-input__text"
                 type="date"
                 value={dueDate}
-                disabled={!canEdit || isSubmitting}
+                disabled={!canEdit || submitting}
                 onChange={(e) => {
                   setDueDate(e.target.value);
                   setDueDateManuallyEdited(true);
@@ -510,7 +535,7 @@ export function ExpenseForm({
                 key={cat.id}
                 color={cat.color}
                 pressed={categoryId === cat.id}
-                disabled={!canEdit || isSubmitting}
+                disabled={!canEdit || submitting}
                 style={{ minHeight: "40px" }}
                 onClick={() => {
                   setCategoryId(cat.id);
@@ -572,7 +597,7 @@ export function ExpenseForm({
                 type="button"
                 className="cc-chip"
                 aria-pressed={ownerMemberId === null}
-                disabled={!canEdit || isSubmitting}
+                disabled={!canEdit || submitting}
                 style={{ minHeight: "40px" }}
                 onClick={() => setOwnerMemberId(null)}
               >
@@ -600,7 +625,7 @@ export function ExpenseForm({
             <select
               className="cc-select"
               style={{ height: 44 }}
-              disabled={!canEdit || isSubmitting}
+              disabled={!canEdit || submitting}
               value={paymentMethodId ?? ""}
               onChange={(e) => handlePaymentMethodChange(e.target.value || null)}
             >
@@ -622,7 +647,7 @@ export function ExpenseForm({
                 { value: "pago", label: "Pago" },
               ]}
               value={isPaid ? "pago" : "pendente"}
-              disabled={!canEdit || isSubmitting}
+              disabled={!canEdit || submitting}
               onChange={(val) => {
                 const paid = val === "pago";
                 setIsPaid(paid);
@@ -641,7 +666,7 @@ export function ExpenseForm({
             <select
               className="cc-select"
               style={{ height: 44 }}
-              disabled={!canEdit || isSubmitting}
+              disabled={!canEdit || submitting}
               value={paidByMemberId ?? ""}
               onChange={(e) => setPaidByMemberId(e.target.value || null)}
             >
@@ -662,7 +687,7 @@ export function ExpenseForm({
             expenseId={initialExpense?.id}
             file={receiptFile}
             removed={receiptRemoved}
-            disabled={!canEdit || isSubmitting}
+            disabled={!canEdit || submitting}
             onPick={(f) => {
               setReceiptFile(f);
               setReceiptRemoved(false);
@@ -684,7 +709,7 @@ export function ExpenseForm({
             <input
               type="checkbox"
               checked={isInstallment}
-              disabled={!canEdit || isSubmitting}
+              disabled={!canEdit || submitting}
               onChange={(e) => {
                 const checked = e.target.checked;
                 setIsInstallment(checked);
@@ -706,7 +731,7 @@ export function ExpenseForm({
                       className="cc-input__text"
                       inputMode="numeric"
                       value={installmentCurrent}
-                      disabled={!canEdit || isSubmitting}
+                      disabled={!canEdit || submitting}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
                         setInstallmentCurrent(isNaN(val) ? "" : Math.max(1, val));
@@ -730,7 +755,7 @@ export function ExpenseForm({
                       className="cc-input__text"
                       inputMode="numeric"
                       value={installmentTotal}
-                      disabled={!canEdit || isSubmitting}
+                      disabled={!canEdit || submitting}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
                         setInstallmentTotal(isNaN(val) ? "" : Math.max(1, val));
@@ -761,7 +786,7 @@ export function ExpenseForm({
             <input
               type="checkbox"
               checked={isRecurring}
-              disabled={!canEdit || isSubmitting}
+              disabled={!canEdit || submitting}
               onChange={(e) => {
                 const checked = e.target.checked;
                 setIsRecurring(checked);
@@ -785,7 +810,7 @@ export function ExpenseForm({
               id={notesId}
               className="cc-input__text"
               value={notes}
-              disabled={!canEdit || isSubmitting}
+              disabled={!canEdit || submitting}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Ex.: inclui seguro"
               maxLength={500}
@@ -795,13 +820,31 @@ export function ExpenseForm({
         </div>
         </section>
 
+        {slowSubmitNotice && (
+          <div
+            role="status"
+            className="cc-field__hint"
+            style={{
+              fontSize: 14,
+              padding: "12px 16px",
+              backgroundColor: "var(--surface-sunken, #edeae2)",
+              borderRadius: "var(--radius-md, 8px)",
+            }}
+          >
+            Está demorando mais que o normal. Confira a lista de despesas antes de lançar de novo.{" "}
+            <Link href="/despesas" style={{ color: "var(--brand-ink)", textDecoration: "underline" }}>
+              Ver despesas
+            </Link>
+          </div>
+        )}
+
         <div className="cc-formfoot cc-actions--wide">
           {isEdit && canDelete && (
             <button
               type="button"
               className="cc-btn cc-btn--danger cc-hide-sm"
               style={{ marginRight: "auto", minHeight: "40px" }}
-              disabled={isSubmitting}
+              disabled={submitting}
               onClick={handleDeleteClick}
             >
               Excluir despesa
@@ -821,10 +864,10 @@ export function ExpenseForm({
               type="button"
               className="cc-btn cc-btn--secondary cc-hide-sm"
               style={{ minHeight: "40px" }}
-              disabled={!canEdit || isSubmitting}
+              disabled={!canEdit || submitting}
               onClick={() => handleSaveClick("saveAndNew")}
             >
-              {isSubmitting ? "Salvando…" : "Salvar e lançar outra"}
+              {submitLabels.saveAndNew}
             </button>
           )}
 
@@ -832,15 +875,9 @@ export function ExpenseForm({
             type="submit"
             className="cc-btn cc-btn--primary"
             style={{ minHeight: "40px" }}
-            disabled={!canEdit || isSubmitting}
+            disabled={!canEdit || submitting}
           >
-            {isSubmitting
-              ? isEdit
-                ? "Salvando…"
-                : "Lançando…"
-              : isEdit
-              ? "Salvar despesa"
-              : "Lançar despesa"}
+            {submitLabels.saveAndClose}
           </button>
         </div>
 
@@ -850,7 +887,7 @@ export function ExpenseForm({
             type="button"
             className="cc-btn cc-btn--danger cc-only-sm"
             style={{ minHeight: "44px" }}
-            disabled={isSubmitting}
+            disabled={submitting}
             onClick={handleDeleteClick}
           >
             Excluir despesa
